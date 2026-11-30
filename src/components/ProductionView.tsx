@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { ArrowUpRight, ChevronDown } from 'lucide-react';
 
@@ -67,93 +68,33 @@ function Drone({ page }: { page: React.RefObject<HTMLDivElement | null> }) {
     let disposed = false;
     const fallbackParts = [...drone.children];
     const loader = new GLTFLoader();
-    loader.load('/models/mavic_3__drone_mavic_3.glb', ({scene: aircraft}) => {
+    loader.setMeshoptDecoder(MeshoptDecoder);
+    loader.load('/models/mavic-cine-hd.glb', ({scene: aircraft}) => {
       if (disposed) { aircraft.traverse(o => { if(o instanceof THREE.Mesh) o.geometry.dispose(); }); return; }
       const bounds = new THREE.Box3().setFromObject(aircraft);
       const center = bounds.getCenter(new THREE.Vector3());
       const size = bounds.getSize(new THREE.Vector3());
       const normalized = new THREE.Group();
-      // The supplied GLB is one merged mesh. Split only the four measured
-      // propeller regions in world space, retaining original vertex attributes.
-      aircraft.updateMatrixWorld(true);
-      const hubs = [[-30.35, 5, 1.64], [20.41, 5, 1.65], [-28.31, 5, 47.12], [18.37, 5, 47.14]];
-      const animated: THREE.Group[] = [];
-      const rebuilt = new THREE.Group();
+      // Use the higher-detail model's authored geometry and PBR textures.
+      aircraft.position.sub(center);
+      normalized.add(aircraft);
       aircraft.traverse(object => {
         if (!(object instanceof THREE.Mesh)) return;
-        const source = object.geometry.index ? object.geometry.toNonIndexed() : object.geometry.clone();
-        source.applyMatrix4(object.matrixWorld);
-        const pos = source.getAttribute('position');
-        const groups: number[][] = [[], [], [], [], []];
-        for (let i = 0; i < pos.count; i += 3) {
-          let bucket = 0;
-          for (let k = 0; k < hubs.length; k++) {
-            const [x, , z] = hubs[k];
-            let inside = true;
-            for (let v = i; v < i + 3; v++) {
-              const y = pos.getY(v);
-              if (y <= 4.25 || y >= 5.55 || Math.hypot(pos.getX(v) - x, pos.getZ(v) - z) >= 16) { inside = false; break; }
-            }
-            if (inside) { bucket = k + 1; break; }
+        const materials = Array.isArray(object.material) ? object.material : [object.material];
+        for (const material of materials) {
+          if (material instanceof THREE.MeshStandardMaterial) {
+            material.envMapIntensity = 1;
+            material.needsUpdate = true;
           }
-          groups[bucket].push(i, i + 1, i + 2);
+          loadedMaterials.push(material);
         }
-        groups.forEach((indices, k) => {
-          if (!indices.length) return;
-          const geometry = new THREE.BufferGeometry();
-          for (const name of Object.keys(source.attributes)) {
-            const attr = source.getAttribute(name);
-            const values = new Float32Array(indices.length * attr.itemSize);
-            indices.forEach((index, n) => {
-              for (let j = 0; j < attr.itemSize; j++) values[n * attr.itemSize + j] = attr.getComponent(index, j);
-            });
-            geometry.setAttribute(name, new THREE.BufferAttribute(values, attr.itemSize));
-          }
-          if (!k) { rebuilt.add(new THREE.Mesh(geometry, object.material)); return; }
-          const pivot = new THREE.Group();
-          const [x, y, z] = hubs[k - 1];
-          pivot.position.set(x, y, z);
-          geometry.translate(-x, -y, -z);
-          pivot.add(new THREE.Mesh(geometry, object.material));
-          rebuilt.add(pivot);
-          animated.push(pivot);
-        });
-        source.dispose();
       });
-      if (animated.length === 4) {
-        rebuilt.position.copy(center).negate();
-        normalized.add(rebuilt);
-        nativeRotors.push(...animated);
-        aircraft.traverse(o => { if(o instanceof THREE.Mesh) o.geometry.dispose(); });
-      } else {
-        rebuilt.traverse(o => { if(o instanceof THREE.Mesh) o.geometry.dispose(); });
-        aircraft.position.sub(center);
-        normalized.add(aircraft);
-      }
-      // Preserve the original geometry and UVs while giving the untextured
-      // white model a graphite finish. Rebuilt rotor meshes receive dark polymer.
-      const rotorMaterials = new Set<THREE.Material>();
-      normalized.traverse(object => {
-        if (!(object instanceof THREE.Mesh)) return;
-        const isRotor = animated.some(pivot => object.parent === pivot);
-        const finish = (original: THREE.Material) => {
-          const source = original as THREE.MeshStandardMaterial;
-          const material = new THREE.MeshStandardMaterial({
-            color: isRotor ? 0x202226 : 0x565c63,
-            roughness: isRotor ? 0.58 : 0.43,
-            metalness: isRotor ? 0.15 : 0.38,
-            map: source.map ?? null,
-            normalMap: source.normalMap ?? null,
-            aoMap: source.aoMap ?? null,
-            side: original.side,
-            envMapIntensity: 0.85,
-          });
-          rotorMaterials.add(material);
-          return material;
-        };
-        object.material = Array.isArray(object.material) ? object.material.map(finish) : finish(object.material);
+      const rotorPattern = /propeller|propellor|rotor|blade/i;
+      aircraft.traverse(object => {
+        if (rotorPattern.test(object.name) && !rotorPattern.test(object.parent?.name ?? '') && object.children.length > 0) {
+          nativeRotors.push(object as THREE.Group);
+        }
       });
-      loadedMaterials.push(...rotorMaterials);
       normalized.scale.setScalar(3.35 / Math.max(size.x,size.y,size.z,0.001));
       fallbackParts.forEach(part => { part.visible = false; });
       drone.add(normalized);
@@ -169,7 +110,7 @@ function Drone({ page }: { page: React.RefObject<HTMLDivElement | null> }) {
       const target=Math.max(0,Math.min(1,-rect.top/Math.max(1,rect.height-innerHeight)));p+=(target-p)*.075;
       el.style.opacity=rect.bottom<80||rect.top>innerHeight?'0':'1';
       const mobile=innerWidth<768;const amplitude=mobile?1.05:2.65;
-      drone.position.set(Math.sin(p*Math.PI*3)*amplitude, .35+Math.sin(p*Math.PI*2)*.65,0);
+      drone.position.set(Math.sin(p*Math.PI*3)*amplitude, -.3+Math.sin(p*Math.PI*2)*.65+Math.sin(now*.002)*.07,0);
       drone.rotation.set(.1+Math.sin(p*8)*.16,p*2.2-.25,Math.sin(p*9)*.24);
       drone.scale.setScalar((mobile?.62:1)*(1-p*.55));
       for(const rotor of rotors)rotor.rotation.y+=dt*27;
@@ -189,7 +130,7 @@ export function ProductionView({onOpenQuote}:{onOpenQuote:()=>void}) {
       <p className="text-[#f84900] tracking-[.35em] text-xs font-bold">DESIGNER INSIGHT / PRODUCTION</p>
       <h1 className="text-5xl md:text-8xl font-black tracking-tighter mt-5">BEYOND<br/>THE FRAME.</h1>
       <div className="h-56 md:h-72" aria-hidden="true"/>
-      <p className="relative z-30 mb-3 text-[10px] text-neutral-400">Mavic 3 model: <a className="underline" href="https://sketchfab.com/3d-models/mavic-3-drone-mavic-3-4cd812b26a5c4d8e90777db3ebf0db6e" target="_blank" rel="noreferrer">maks_modeller</a> / <a className="underline" href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>. Display scale and animation adapted.</p>
+      <p className="relative z-30 mb-3 text-[10px] text-neutral-400">Mavic 3 Cine model: <a className="underline" href="https://sketchfab.com/3d-models/mavic-3-cine-60d4a042a6eb4a1e944b1af2d4e9368b" target="_blank" rel="noreferrer">aurumjuda747</a> / <a className="underline" href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>. Display scale and animation adapted.</p>
       <p className="text-neutral-300">Photography. Cinematography. Creative Production.</p>
       <a href="#production-portfolio" className="relative z-30 mt-8 inline-flex items-center gap-2 rounded-full bg-[#f84900] px-6 py-3 font-bold">Explore production <ChevronDown size={18}/></a>
     </section>
