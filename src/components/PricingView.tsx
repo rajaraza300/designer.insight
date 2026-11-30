@@ -171,7 +171,7 @@ export const PricingView: React.FC<PricingViewProps> = ({ onNavigate, onOpenQuot
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.5, delay: idx * 0.1 }}
                 whileHover={{ y: -8 }}
-                className={`rounded-3xl p-6 sm:p-7 flex flex-col justify-between transition-all duration-300 relative ${
+                className={`rounded-3xl p-6 sm:p-7 min-w-0 flex flex-col justify-between transition-all duration-300 relative ${
                   plan.isPopular
                     ? 'bg-[#120d0b] border-2 border-[#f84900] shadow-2xl shadow-[#f84900]/20'
                     : 'bg-neutral-950 border border-neutral-800 hover:border-[#f84900]/40'
@@ -194,10 +194,10 @@ export const PricingView: React.FC<PricingViewProps> = ({ onNavigate, onOpenQuot
 
                   {/* Price */}
                   <div className="py-4 border-y border-neutral-800/80 mb-6">
-                    <div className="flex items-baseline gap-1">
-                      <span className="text-3xl sm:text-4xl font-black text-white">{price}</span>
+                    <div className="flex flex-wrap items-baseline gap-x-1 gap-y-0 min-w-0">
+                      <span className="min-w-0 max-w-full text-3xl sm:text-4xl font-black text-white [overflow-wrap:anywhere]">{price}</span>
                       {price !== 'Custom' && (
-                        <span className="text-xs text-neutral-400 font-medium">
+                        <span className="shrink-0 text-xs text-neutral-400 font-medium">
                           /{plan.period}
                         </span>
                       )}
