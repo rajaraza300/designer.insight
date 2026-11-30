@@ -51,6 +51,7 @@ function Drone({ page }: { page: React.RefObject<HTMLDivElement | null> }) {
     }
     const gimbal=new THREE.Mesh(new THREE.SphereGeometry(.26,32,24),dark); gimbal.position.set(0,-.32,.68); drone.add(gimbal);
     const cameraLens=new THREE.Mesh(new THREE.CylinderGeometry(.15,.19,.13,32),lens); cameraLens.rotation.x=Math.PI/2; cameraLens.position.set(0,-.32,.88); drone.add(cameraLens);
+    const nativeRotors: THREE.Group[] = [];
     let disposed = false;
     const fallbackParts = [...drone.children];
     const loader = new GLTFLoader();
@@ -60,8 +61,63 @@ function Drone({ page }: { page: React.RefObject<HTMLDivElement | null> }) {
       const center = bounds.getCenter(new THREE.Vector3());
       const size = bounds.getSize(new THREE.Vector3());
       const normalized = new THREE.Group();
-      aircraft.position.sub(center);
-      normalized.add(aircraft);
+      // The supplied GLB is one merged mesh. Split only the four measured
+      // propeller regions in world space, retaining original vertex attributes.
+      aircraft.updateMatrixWorld(true);
+      const hubs = [[-30.35, 5, 1.64], [20.41, 5, 1.65], [-28.31, 5, 47.12], [18.37, 5, 47.14]];
+      const animated: THREE.Group[] = [];
+      const rebuilt = new THREE.Group();
+      aircraft.traverse(object => {
+        if (!(object instanceof THREE.Mesh)) return;
+        const source = object.geometry.index ? object.geometry.toNonIndexed() : object.geometry.clone();
+        source.applyMatrix4(object.matrixWorld);
+        const pos = source.getAttribute('position');
+        const groups: number[][] = [[], [], [], [], []];
+        for (let i = 0; i < pos.count; i += 3) {
+          let bucket = 0;
+          for (let k = 0; k < hubs.length; k++) {
+            const [x, , z] = hubs[k];
+            let inside = true;
+            for (let v = i; v < i + 3; v++) {
+              const y = pos.getY(v);
+              if (y <= 4.25 || y >= 5.55 || Math.hypot(pos.getX(v) - x, pos.getZ(v) - z) >= 16) { inside = false; break; }
+            }
+            if (inside) { bucket = k + 1; break; }
+          }
+          groups[bucket].push(i, i + 1, i + 2);
+        }
+        groups.forEach((indices, k) => {
+          if (!indices.length) return;
+          const geometry = new THREE.BufferGeometry();
+          for (const name of Object.keys(source.attributes)) {
+            const attr = source.getAttribute(name);
+            const values = new Float32Array(indices.length * attr.itemSize);
+            indices.forEach((index, n) => {
+              for (let j = 0; j < attr.itemSize; j++) values[n * attr.itemSize + j] = attr.getComponent(index, j);
+            });
+            geometry.setAttribute(name, new THREE.BufferAttribute(values, attr.itemSize));
+          }
+          if (!k) { rebuilt.add(new THREE.Mesh(geometry, object.material)); return; }
+          const pivot = new THREE.Group();
+          const [x, y, z] = hubs[k - 1];
+          pivot.position.set(x, y, z);
+          geometry.translate(-x, -y, -z);
+          pivot.add(new THREE.Mesh(geometry, object.material));
+          rebuilt.add(pivot);
+          animated.push(pivot);
+        });
+        source.dispose();
+      });
+      if (animated.length === 4) {
+        rebuilt.position.copy(center).negate();
+        normalized.add(rebuilt);
+        nativeRotors.push(...animated);
+        aircraft.traverse(o => { if(o instanceof THREE.Mesh) o.geometry.dispose(); });
+      } else {
+        rebuilt.traverse(o => { if(o instanceof THREE.Mesh) o.geometry.dispose(); });
+        aircraft.position.sub(center);
+        normalized.add(aircraft);
+      }
       normalized.scale.setScalar(3.35 / Math.max(size.x,size.y,size.z,0.001));
       fallbackParts.forEach(part => { part.visible = false; });
       drone.add(normalized);
@@ -71,15 +127,16 @@ function Drone({ page }: { page: React.RefObject<HTMLDivElement | null> }) {
     const rim=new THREE.DirectionalLight(0xf84900,4);rim.position.set(4,1,-4);scene.add(rim);
     const resize=()=>{const w=el.clientWidth,h=el.clientHeight;if(!w||!h)return;renderer.setSize(w,h);camera.aspect=w/h;camera.updateProjectionMatrix();};
     resize();window.addEventListener('resize',resize);
-    let frame=0,p=0;
-    const tick=()=>{frame=requestAnimationFrame(tick);const rect=page.current?.getBoundingClientRect();if(!rect)return;
+    let frame=0,p=0,last=performance.now();
+    const tick=()=>{frame=requestAnimationFrame(tick);const now=performance.now();const dt=Math.min((now-last)/1000,.05);last=now;const rect=page.current?.getBoundingClientRect();if(!rect)return;
       const target=Math.max(0,Math.min(1,-rect.top/Math.max(1,rect.height-innerHeight)));p+=(target-p)*.075;
       el.style.opacity=rect.bottom<80||rect.top>innerHeight?'0':'1';
       const mobile=innerWidth<768;const amplitude=mobile?1.05:2.65;
       drone.position.set(Math.sin(p*Math.PI*3)*amplitude, .35+Math.sin(p*Math.PI*2)*.65,0);
       drone.rotation.set(.1+Math.sin(p*8)*.16,p*2.2-.25,Math.sin(p*9)*.24);
       drone.scale.setScalar((mobile?.62:1)*(1-p*.55));
-      for(const rotor of rotors)rotor.rotation.y+=.45;
+      for(const rotor of rotors)rotor.rotation.y+=dt*27;
+      nativeRotors.forEach((rotor,i)=>{rotor.rotation.y+=dt*38*(i===0||i===3?1:-1);});
       renderer.render(scene,camera);
     };tick();
     return()=>{disposed=true;cancelAnimationFrame(frame);window.removeEventListener('resize',resize);scene.traverse(o=>{if(o instanceof THREE.Mesh)o.geometry.dispose();});[shell,dark,lens,orange].forEach(m=>m.dispose());renderer.dispose();renderer.domElement.remove();};
