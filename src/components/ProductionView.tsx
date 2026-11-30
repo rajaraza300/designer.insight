@@ -89,12 +89,47 @@ function Drone({ page }: { page: React.RefObject<HTMLDivElement | null> }) {
           loadedMaterials.push(material);
         }
       });
-      const rotorPattern = /propeller|propellor|rotor|blade/i;
+      // Include mesh leaves as well as authored rotor groups. Use a common
+      // aircraft-space pivot to avoid rotating around a remote mesh origin.
+      normalized.updateMatrixWorld(true);
+      const candidates: THREE.Object3D[] = [];
+      const rotorPattern = /propeller|propellor|propell|rotor|blade|prop[_ .-]?\d|fan[_ .-]?\d|螺旋桨/i;
       aircraft.traverse(object => {
-        if (rotorPattern.test(object.name) && !rotorPattern.test(object.parent?.name ?? '') && object.children.length > 0) {
-          nativeRotors.push(object as THREE.Group);
-        }
+        const materialNames = object instanceof THREE.Mesh
+          ? (Array.isArray(object.material) ? object.material : [object.material]).map(m => m.name).join(' ') : '';
+        if (!rotorPattern.test(object.name + ' ' + materialNames)) return;
+        if (object instanceof THREE.Mesh || object.children.length) candidates.push(object);
       });
+      const roots = candidates.filter(o => !candidates.some(p => {
+        if(p===o) return false;
+        for(let a=o.parent;a;a=a.parent) if(a===p) return true;
+        return false;
+      }));
+      const parts = roots.map(object => {
+        const box = new THREE.Box3().setFromObject(object);
+        return {object,box,center:box.getCenter(new THREE.Vector3()),size:box.getSize(new THREE.Vector3())};
+      }).filter(p => !p.box.isEmpty() && p.size.x < size.x*.65 && p.size.z < size.z*.65 && p.size.y < size.y*.65);
+      // Collect blade pieces belonging to each motor quadrant.
+      const quadrants = new Map<string, typeof parts>();
+      for(const part of parts){
+        const k = (part.center.x < 0 ? 'L':'R') + (part.center.z < 0 ? 'F':'B');
+        const bucket = quadrants.get(k) ?? [];
+        bucket.push(part); quadrants.set(k,bucket);
+      }
+      if(quadrants.size === 4){
+        for(const bucket of quadrants.values()){
+          const combined = new THREE.Box3();
+          bucket.forEach(p=>combined.union(p.box));
+          const hub = combined.getCenter(new THREE.Vector3());
+          const pivot = new THREE.Group();
+          pivot.position.copy(normalized.worldToLocal(hub));
+          normalized.add(pivot); pivot.updateMatrixWorld(true);
+          bucket.forEach(p=>pivot.attach(p.object));
+          nativeRotors.push(pivot);
+        }
+      }
+      // Never rotate the whole drone or unrelated body parts.
+      el.dataset.rotorCount = String(nativeRotors.length);
       normalized.scale.setScalar(3.35 / Math.max(size.x,size.y,size.z,0.001));
       fallbackParts.forEach(part => { part.visible = false; });
       drone.add(normalized);
@@ -114,7 +149,7 @@ function Drone({ page }: { page: React.RefObject<HTMLDivElement | null> }) {
       drone.rotation.set(.1+Math.sin(p*8)*.16,p*2.2-.25,Math.sin(p*9)*.24);
       drone.scale.setScalar((mobile?.62:1)*(1-p*.55));
       for(const rotor of rotors)rotor.rotation.y+=dt*27;
-      nativeRotors.forEach((rotor,i)=>{rotor.rotation.y+=dt*38*(i===0||i===3?1:-1);});
+      nativeRotors.forEach(rotor=>{const direction = rotor.position.x*rotor.position.z>=0?1:-1;rotor.rotation.y=(rotor.rotation.y+dt*34*direction)%(Math.PI*2);});
       renderer.render(scene,camera);
     };tick();
     return()=>{disposed=true;cancelAnimationFrame(frame);window.removeEventListener('resize',resize);scene.traverse(o=>{if(o instanceof THREE.Mesh)o.geometry.dispose();});[shell,dark,lens,orange,...loadedMaterials].forEach(m=>m.dispose());environment.dispose();renderer.dispose();renderer.domElement.remove();};
