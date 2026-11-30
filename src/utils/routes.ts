@@ -5,6 +5,7 @@ export const PAGE_PATHS: Record<PageId, string> = {
   about: '/about',
   services: '/services',
   portfolio: '/portfolio',
+  production: '/production',
   testimonials: '/#testimonials',
   pricing: '/pricing',
   blogs: '/blogs',

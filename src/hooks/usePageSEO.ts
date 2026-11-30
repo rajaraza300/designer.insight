@@ -36,6 +36,12 @@ const PAGE_SEO: Record<Exclude<PageId, 'testimonials' | 'faqs'>, {
     path: '/portfolio',
     keywords: ['design portfolio', 'graphic design portfolio', 'branding portfolio', 'web design portfolio', 'social media design', 'pitch deck portfolio'],
   },
+  production: {
+    title: 'Photography & Film Production | Designer Insight',
+    description: 'Explore photography, cinematography and creative production services from Designer Insight.',
+    path: '/production',
+    keywords: ['photography', 'cinematography', 'production', 'Designer Insight'],
+  },
   pricing: {
     title: 'Creative Agency Pricing & Packages | Designer Insight',
     description: 'View flexible Designer Insight pricing for social media, design and creative services with monthly and annual options, transparent deliverables and custom project plans.',

@@ -31,6 +31,7 @@ export const Navbar: React.FC<NavbarProps> = ({ activePage, onNavigate, onOpenQu
     { id: 'about', label: 'About us' },
     { id: 'services', label: 'Service' },
     { id: 'portfolio', label: 'Portfolio' },
+    { id: 'production', label: 'Production' },
     { id: 'pricing', label: 'Pricing Plan' },
     { id: 'blogs', label: 'Blogs' },
     { id: 'contact', label: 'Contact Us' },
@@ -72,7 +73,7 @@ export const Navbar: React.FC<NavbarProps> = ({ activePage, onNavigate, onOpenQu
         </a>
 
         {/* Desktop Navigation Links */}
-        <nav className="hidden lg:flex items-center gap-1 xl:gap-2">
+        <nav className="hidden xl:flex items-center gap-1 xl:gap-2">
           {navItems.map((item) => {
             const isActive = activePage === item.id;
             return (
@@ -105,7 +106,7 @@ export const Navbar: React.FC<NavbarProps> = ({ activePage, onNavigate, onOpenQu
         </nav>
 
         {/* Desktop Right Controls (Theme Toggle & CTA Button) */}
-        <div className="hidden lg:flex items-center gap-3">
+        <div className="hidden xl:flex items-center gap-3">
           {/* Theme Toggle Button */}
           <motion.button
             whileHover={{ scale: 1.06 }}
@@ -160,7 +161,7 @@ export const Navbar: React.FC<NavbarProps> = ({ activePage, onNavigate, onOpenQu
         </div>
 
         {/* Mobile Right Controls */}
-        <div className="flex items-center gap-2 lg:hidden">
+        <div className="flex items-center gap-2 xl:hidden">
           {/* Mobile Theme Toggle Button */}
           <button
             onClick={toggleTheme}
@@ -204,7 +205,7 @@ export const Navbar: React.FC<NavbarProps> = ({ activePage, onNavigate, onOpenQu
             animate={{ opacity: 1, height: 'auto' }}
             exit={{ opacity: 0, height: 0 }}
             transition={{ duration: 0.25 }}
-            className={`lg:hidden border-b px-4 pt-3 pb-6 overflow-hidden ${
+            className={`xl:hidden border-b px-4 pt-3 pb-6 overflow-hidden ${
               isDark
                 ? 'bg-[#0a0a0d] border-[#f84900]/20'
                 : 'bg-white border-neutral-200 shadow-xl'

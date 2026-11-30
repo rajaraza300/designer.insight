@@ -3,6 +3,7 @@ export type PageId =
   | 'about'
   | 'services'
   | 'portfolio'
+  | 'production'
   | 'testimonials'
   | 'pricing'
   | 'blogs'

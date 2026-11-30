@@ -11,6 +11,7 @@ import { usePageSEO } from './hooks/usePageSEO';
 const AboutView = lazy(() => import('./components/AboutView').then((module) => ({ default: module.AboutView })));
 const ServicesView = lazy(() => import('./components/ServicesView').then((module) => ({ default: module.ServicesView })));
 const PortfolioView = lazy(() => import('./components/PortfolioView').then((module) => ({ default: module.PortfolioView })));
+const ProductionView = lazy(() => import('./components/ProductionView').then((module) => ({ default: module.ProductionView })));
 const PricingView = lazy(() => import('./components/PricingView').then((module) => ({ default: module.PricingView })));
 const BlogsView = lazy(() => import('./components/BlogsView').then((module) => ({ default: module.BlogsView })));
 const ContactView = lazy(() => import('./components/ContactView').then((module) => ({ default: module.ContactView })));
@@ -108,6 +109,7 @@ const AppContent: React.FC = () => {
             activeProject={selectedProject}
           />
         )}
+        {activePage === 'production' && <ProductionView onOpenQuote={() => setIsQuoteOpen(true)} />}
         {activePage === 'pricing' && (
           <PricingView
             onNavigate={handleNavigate}

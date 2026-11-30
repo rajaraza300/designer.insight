@@ -33,6 +33,11 @@ const routes = [
     description: 'Explore Designer Insight projects across brand identity, web design, UI/UX, social media, print, packaging and investor presentation design.',
   },
   {
+    path: '/production',
+    title: 'Photography & Film Production | Designer Insight',
+    description: 'Explore photography, cinematography and creative production services from Designer Insight.',
+  },
+  {
     path: '/pricing',
     title: 'Creative Agency Pricing & Packages | Designer Insight',
     description: 'View flexible Designer Insight pricing for social media, design and creative services with monthly and annual options, transparent deliverables and custom project plans.',
