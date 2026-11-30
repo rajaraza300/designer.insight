@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { ArrowUpRight, ChevronDown } from 'lucide-react';
 
@@ -21,8 +22,18 @@ function Drone({ page }: { page: React.RefObject<HTMLDivElement | null> }) {
     try { renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true }); } catch { return; }
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
     renderer.setClearColor(0x000000, 0);
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 0.9;
     el.appendChild(renderer.domElement);
     const scene = new THREE.Scene();
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const room = new RoomEnvironment();
+    const environment = pmrem.fromScene(room, 0.04);
+    scene.environment = environment.texture;
+    scene.environmentIntensity = 0.7;
+    room.dispose();
+    pmrem.dispose();
     const camera = new THREE.PerspectiveCamera(38, 1, .1, 100);
     camera.position.set(0, 3.2, 9);
     camera.lookAt(0, 0, 0);
@@ -52,6 +63,7 @@ function Drone({ page }: { page: React.RefObject<HTMLDivElement | null> }) {
     const gimbal=new THREE.Mesh(new THREE.SphereGeometry(.26,32,24),dark); gimbal.position.set(0,-.32,.68); drone.add(gimbal);
     const cameraLens=new THREE.Mesh(new THREE.CylinderGeometry(.15,.19,.13,32),lens); cameraLens.rotation.x=Math.PI/2; cameraLens.position.set(0,-.32,.88); drone.add(cameraLens);
     const nativeRotors: THREE.Group[] = [];
+    const loadedMaterials: THREE.Material[] = [];
     let disposed = false;
     const fallbackParts = [...drone.children];
     const loader = new GLTFLoader();
@@ -118,13 +130,38 @@ function Drone({ page }: { page: React.RefObject<HTMLDivElement | null> }) {
         aircraft.position.sub(center);
         normalized.add(aircraft);
       }
+      // Preserve the original geometry and UVs while giving the untextured
+      // white model a graphite finish. Rebuilt rotor meshes receive dark polymer.
+      const rotorMaterials = new Set<THREE.Material>();
+      normalized.traverse(object => {
+        if (!(object instanceof THREE.Mesh)) return;
+        const isRotor = animated.some(pivot => object.parent === pivot);
+        const finish = (original: THREE.Material) => {
+          const source = original as THREE.MeshStandardMaterial;
+          const material = new THREE.MeshStandardMaterial({
+            color: isRotor ? 0x202226 : 0x565c63,
+            roughness: isRotor ? 0.58 : 0.43,
+            metalness: isRotor ? 0.15 : 0.38,
+            map: source.map ?? null,
+            normalMap: source.normalMap ?? null,
+            aoMap: source.aoMap ?? null,
+            side: original.side,
+            envMapIntensity: 0.85,
+          });
+          rotorMaterials.add(material);
+          return material;
+        };
+        object.material = Array.isArray(object.material) ? object.material.map(finish) : finish(object.material);
+      });
+      loadedMaterials.push(...rotorMaterials);
       normalized.scale.setScalar(3.35 / Math.max(size.x,size.y,size.z,0.001));
       fallbackParts.forEach(part => { part.visible = false; });
       drone.add(normalized);
     }, undefined, () => { /* Keep transparent native fallback if the asset is missing. */ });
-    scene.add(new THREE.HemisphereLight(0xffffff,0x303039,2.2));
-    const key=new THREE.DirectionalLight(0xffffff,3);key.position.set(-3,5,6);scene.add(key);
-    const rim=new THREE.DirectionalLight(0xf84900,4);rim.position.set(4,1,-4);scene.add(rim);
+    scene.add(new THREE.HemisphereLight(0xdbe6ff,0x27282b,.65));
+    const key=new THREE.DirectionalLight(0xf4f7ff,2.1);key.position.set(-3,5,6);scene.add(key);
+    const rim=new THREE.DirectionalLight(0xff783c,1.25);rim.position.set(4,1,-4);scene.add(rim);
+    const fill = new THREE.DirectionalLight(0xa6c5ef, .7); fill.position.set(4,2,5); scene.add(fill);
     const resize=()=>{const w=el.clientWidth,h=el.clientHeight;if(!w||!h)return;renderer.setSize(w,h);camera.aspect=w/h;camera.updateProjectionMatrix();};
     resize();window.addEventListener('resize',resize);
     let frame=0,p=0,last=performance.now();
@@ -139,7 +176,7 @@ function Drone({ page }: { page: React.RefObject<HTMLDivElement | null> }) {
       nativeRotors.forEach((rotor,i)=>{rotor.rotation.y+=dt*38*(i===0||i===3?1:-1);});
       renderer.render(scene,camera);
     };tick();
-    return()=>{disposed=true;cancelAnimationFrame(frame);window.removeEventListener('resize',resize);scene.traverse(o=>{if(o instanceof THREE.Mesh)o.geometry.dispose();});[shell,dark,lens,orange].forEach(m=>m.dispose());renderer.dispose();renderer.domElement.remove();};
+    return()=>{disposed=true;cancelAnimationFrame(frame);window.removeEventListener('resize',resize);scene.traverse(o=>{if(o instanceof THREE.Mesh)o.geometry.dispose();});[shell,dark,lens,orange,...loadedMaterials].forEach(m=>m.dispose());environment.dispose();renderer.dispose();renderer.domElement.remove();};
   },[page]);
   return <div ref={mount} aria-hidden="true" className="pointer-events-none fixed inset-0 z-20 transition-opacity duration-300" />;
 }
