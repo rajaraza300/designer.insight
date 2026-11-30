@@ -1,8 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { ArrowUpRight, ChevronDown } from 'lucide-react';
 
 const categories = ['All work', 'Weddings', 'Fashion', 'Products', 'Events', 'Aerial'];
@@ -23,18 +20,8 @@ function Drone({ page }: { page: React.RefObject<HTMLDivElement | null> }) {
     try { renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true }); } catch { return; }
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
     renderer.setClearColor(0x000000, 0);
-    renderer.outputColorSpace = THREE.SRGBColorSpace;
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 0.9;
     el.appendChild(renderer.domElement);
     const scene = new THREE.Scene();
-    const pmrem = new THREE.PMREMGenerator(renderer);
-    const room = new RoomEnvironment();
-    const environment = pmrem.fromScene(room, 0.04);
-    scene.environment = environment.texture;
-    scene.environmentIntensity = 0.7;
-    room.dispose();
-    pmrem.dispose();
     const camera = new THREE.PerspectiveCamera(38, 1, .1, 100);
     camera.position.set(0, 3.2, 9);
     camera.lookAt(0, 0, 0);
@@ -63,96 +50,23 @@ function Drone({ page }: { page: React.RefObject<HTMLDivElement | null> }) {
     }
     const gimbal=new THREE.Mesh(new THREE.SphereGeometry(.26,32,24),dark); gimbal.position.set(0,-.32,.68); drone.add(gimbal);
     const cameraLens=new THREE.Mesh(new THREE.CylinderGeometry(.15,.19,.13,32),lens); cameraLens.rotation.x=Math.PI/2; cameraLens.position.set(0,-.32,.88); drone.add(cameraLens);
-    const nativeRotors: THREE.Group[] = [];
-    const loadedMaterials: THREE.Material[] = [];
-    let disposed = false;
-    const fallbackParts = [...drone.children];
-    const loader = new GLTFLoader();
-    loader.setMeshoptDecoder(MeshoptDecoder);
-    loader.load('/models/mavic-cine-hd.glb', ({scene: aircraft}) => {
-      if (disposed) { aircraft.traverse(o => { if(o instanceof THREE.Mesh) o.geometry.dispose(); }); return; }
-      const bounds = new THREE.Box3().setFromObject(aircraft);
-      const center = bounds.getCenter(new THREE.Vector3());
-      const size = bounds.getSize(new THREE.Vector3());
-      const normalized = new THREE.Group();
-      // Use the higher-detail model's authored geometry and PBR textures.
-      aircraft.position.sub(center);
-      normalized.add(aircraft);
-      aircraft.traverse(object => {
-        if (!(object instanceof THREE.Mesh)) return;
-        const materials = Array.isArray(object.material) ? object.material : [object.material];
-        for (const material of materials) {
-          if (material instanceof THREE.MeshStandardMaterial) {
-            material.envMapIntensity = 1;
-            material.needsUpdate = true;
-          }
-          loadedMaterials.push(material);
-        }
-      });
-      // Include mesh leaves as well as authored rotor groups. Use a common
-      // aircraft-space pivot to avoid rotating around a remote mesh origin.
-      normalized.updateMatrixWorld(true);
-      const candidates: THREE.Object3D[] = [];
-      const rotorPattern = /propeller|propellor|propell|rotor|blade|prop[_ .-]?\d|fan[_ .-]?\d|螺旋桨/i;
-      aircraft.traverse(object => {
-        const materialNames = object instanceof THREE.Mesh
-          ? (Array.isArray(object.material) ? object.material : [object.material]).map(m => m.name).join(' ') : '';
-        if (!rotorPattern.test(object.name + ' ' + materialNames)) return;
-        if (object instanceof THREE.Mesh || object.children.length) candidates.push(object);
-      });
-      const roots = candidates.filter(o => !candidates.some(p => {
-        if(p===o) return false;
-        for(let a=o.parent;a;a=a.parent) if(a===p) return true;
-        return false;
-      }));
-      const parts = roots.map(object => {
-        const box = new THREE.Box3().setFromObject(object);
-        return {object,box,center:box.getCenter(new THREE.Vector3()),size:box.getSize(new THREE.Vector3())};
-      }).filter(p => !p.box.isEmpty() && p.size.x < size.x*.65 && p.size.z < size.z*.65 && p.size.y < size.y*.65);
-      // Collect blade pieces belonging to each motor quadrant.
-      const quadrants = new Map<string, typeof parts>();
-      for(const part of parts){
-        const k = (part.center.x < 0 ? 'L':'R') + (part.center.z < 0 ? 'F':'B');
-        const bucket = quadrants.get(k) ?? [];
-        bucket.push(part); quadrants.set(k,bucket);
-      }
-      if(quadrants.size === 4){
-        for(const bucket of quadrants.values()){
-          const combined = new THREE.Box3();
-          bucket.forEach(p=>combined.union(p.box));
-          const hub = combined.getCenter(new THREE.Vector3());
-          const pivot = new THREE.Group();
-          pivot.position.copy(normalized.worldToLocal(hub));
-          normalized.add(pivot); pivot.updateMatrixWorld(true);
-          bucket.forEach(p=>pivot.attach(p.object));
-          nativeRotors.push(pivot);
-        }
-      }
-      // Never rotate the whole drone or unrelated body parts.
-      el.dataset.rotorCount = String(nativeRotors.length);
-      normalized.scale.setScalar(3.35 / Math.max(size.x,size.y,size.z,0.001));
-      fallbackParts.forEach(part => { part.visible = false; });
-      drone.add(normalized);
-    }, undefined, () => { /* Keep transparent native fallback if the asset is missing. */ });
-    scene.add(new THREE.HemisphereLight(0xdbe6ff,0x27282b,.65));
-    const key=new THREE.DirectionalLight(0xf4f7ff,2.1);key.position.set(-3,5,6);scene.add(key);
-    const rim=new THREE.DirectionalLight(0xff783c,1.25);rim.position.set(4,1,-4);scene.add(rim);
-    const fill = new THREE.DirectionalLight(0xa6c5ef, .7); fill.position.set(4,2,5); scene.add(fill);
+    scene.add(new THREE.HemisphereLight(0xffffff,0x303039,2.2));
+    const key=new THREE.DirectionalLight(0xffffff,3);key.position.set(-3,5,6);scene.add(key);
+    const rim=new THREE.DirectionalLight(0xf84900,4);rim.position.set(4,1,-4);scene.add(rim);
     const resize=()=>{const w=el.clientWidth,h=el.clientHeight;if(!w||!h)return;renderer.setSize(w,h);camera.aspect=w/h;camera.updateProjectionMatrix();};
     resize();window.addEventListener('resize',resize);
-    let frame=0,p=0,last=performance.now();
-    const tick=()=>{frame=requestAnimationFrame(tick);const now=performance.now();const dt=Math.min((now-last)/1000,.05);last=now;const rect=page.current?.getBoundingClientRect();if(!rect)return;
+    let frame=0,p=0;
+    const tick=()=>{frame=requestAnimationFrame(tick);const rect=page.current?.getBoundingClientRect();if(!rect)return;
       const target=Math.max(0,Math.min(1,-rect.top/Math.max(1,rect.height-innerHeight)));p+=(target-p)*.075;
       el.style.opacity=rect.bottom<80||rect.top>innerHeight?'0':'1';
       const mobile=innerWidth<768;const amplitude=mobile?1.05:2.65;
-      drone.position.set(Math.sin(p*Math.PI*3)*amplitude, -.3+Math.sin(p*Math.PI*2)*.65+Math.sin(now*.002)*.07,0);
+      drone.position.set(Math.sin(p*Math.PI*3)*amplitude, .35+Math.sin(p*Math.PI*2)*.65,0);
       drone.rotation.set(.1+Math.sin(p*8)*.16,p*2.2-.25,Math.sin(p*9)*.24);
       drone.scale.setScalar((mobile?.62:1)*(1-p*.55));
-      for(const rotor of rotors)rotor.rotation.y+=dt*27;
-      nativeRotors.forEach(rotor=>{const direction = rotor.position.x*rotor.position.z>=0?1:-1;rotor.rotation.y=(rotor.rotation.y+dt*34*direction)%(Math.PI*2);});
+      for(const rotor of rotors)rotor.rotation.y+=.45;
       renderer.render(scene,camera);
     };tick();
-    return()=>{disposed=true;cancelAnimationFrame(frame);window.removeEventListener('resize',resize);scene.traverse(o=>{if(o instanceof THREE.Mesh)o.geometry.dispose();});[shell,dark,lens,orange,...loadedMaterials].forEach(m=>m.dispose());environment.dispose();renderer.dispose();renderer.domElement.remove();};
+    return()=>{cancelAnimationFrame(frame);window.removeEventListener('resize',resize);scene.traverse(o=>{if(o instanceof THREE.Mesh)o.geometry.dispose();});[shell,dark,lens,orange].forEach(m=>m.dispose());renderer.dispose();renderer.domElement.remove();};
   },[page]);
   return <div ref={mount} aria-hidden="true" className="pointer-events-none fixed inset-0 z-20 transition-opacity duration-300" />;
 }
@@ -165,7 +79,6 @@ export function ProductionView({onOpenQuote}:{onOpenQuote:()=>void}) {
       <p className="text-[#f84900] tracking-[.35em] text-xs font-bold">DESIGNER INSIGHT / PRODUCTION</p>
       <h1 className="text-5xl md:text-8xl font-black tracking-tighter mt-5">BEYOND<br/>THE FRAME.</h1>
       <div className="h-56 md:h-72" aria-hidden="true"/>
-      <p className="relative z-30 mb-3 text-[10px] text-neutral-400">Mavic 3 Cine model: <a className="underline" href="https://sketchfab.com/3d-models/mavic-3-cine-60d4a042a6eb4a1e944b1af2d4e9368b" target="_blank" rel="noreferrer">aurumjuda747</a> / <a className="underline" href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>. Display scale and animation adapted.</p>
       <p className="text-neutral-300">Photography. Cinematography. Creative Production.</p>
       <a href="#production-portfolio" className="relative z-30 mt-8 inline-flex items-center gap-2 rounded-full bg-[#f84900] px-6 py-3 font-bold">Explore production <ChevronDown size={18}/></a>
     </section>
