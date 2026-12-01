@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { ArrowUpRight, ChevronDown } from 'lucide-react';
 
@@ -21,8 +22,16 @@ function Drone({ page }: { page: React.RefObject<HTMLDivElement | null> }) {
     try { renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true }); } catch { return; }
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
     renderer.setClearColor(0x000000, 0);
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = .95;
     el.appendChild(renderer.domElement);
     const scene = new THREE.Scene();
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const room = new RoomEnvironment();
+    const environment = pmrem.fromScene(room, .04);
+    scene.environment = environment.texture;
+    room.dispose(); pmrem.dispose();
     const camera = new THREE.PerspectiveCamera(38, 1, .1, 100);
     camera.position.set(0, 3.2, 9);
     camera.lookAt(0, 0, 0);
@@ -55,9 +64,44 @@ function Drone({ page }: { page: React.RefObject<HTMLDivElement | null> }) {
     let mixer: THREE.AnimationMixer | undefined;
     let aircraft: THREE.Object3D | undefined;
     let disposed = false;
-    new GLTFLoader().load('/models/flying_drone_animation.glb', gltf => {
+    const loader = new GLTFLoader();
+    // Three.js no longer supports legacy specular-glossiness. Recover
+    // the supplied GLB's diffuse texture via its parser, preserving UVs and skinning.
+    const modelMaterials = new Set<THREE.Material>();
+    loader.load('/models/flying_drone_animation.glb', async gltf => {
       if (disposed) return;
       const model = gltf.scene;
+      const definitions = gltf.parser.json.materials ?? [];
+      const diffuseIndex = definitions[0]?.extensions?.KHR_materials_pbrSpecularGlossiness?.diffuseTexture?.index;
+      let diffuse: THREE.Texture | null = null;
+      if (typeof diffuseIndex === 'number') {
+        try { diffuse = await gltf.parser.getDependency('texture', diffuseIndex); if(diffuse) diffuse.colorSpace = THREE.SRGBColorSpace; } catch { /* Use graphite fallback. */ }
+      }
+      if (disposed) return;
+      model.traverse(obj => {
+        if (!(obj instanceof THREE.Mesh)) return;
+        const originals = Array.isArray(obj.material) ? obj.material : [obj.material];
+        const replacements = originals.map(original => {
+          const index = Number(original.name.match(/material_(\d+)/)?.[1] ?? -1);
+          const blade = [37,40,43,46].includes(index);
+          const metal = (index >= 49 && index <= 76) || [4,5,6,7,15,16,17,18,19,20,25,26,27,28,30,31,32,38,41,44,47].includes(index);
+          const camera = index === 29;
+          const source = original as THREE.MeshStandardMaterial;
+          const material = new THREE.MeshStandardMaterial({
+            color: blade ? 0x22252a : camera ? 0x353c44 : metal ? 0x646b73 : 0x666e77,
+            map: diffuse ?? source.map ?? null,
+            normalMap: source.normalMap ?? null,
+            aoMap: source.aoMap ?? null,
+            roughness: blade ? .64 : camera ? .28 : metal ? .38 : .48,
+            metalness: blade ? .12 : camera ? .35 : metal ? .65 : .25,
+            envMapIntensity: .85,
+            side: original.side,
+          });
+          modelMaterials.add(material);
+          return material;
+        });
+        obj.material = Array.isArray(obj.material) ? replacements : replacements[0];
+      });
       const hover = gltf.animations.find(clip => clip.name.toLowerCase() === 'hover');
       if (!hover) return;
       mixer = new THREE.AnimationMixer(model);
@@ -78,9 +122,10 @@ function Drone({ page }: { page: React.RefObject<HTMLDivElement | null> }) {
       el.dataset.droneAnimation = 'hover';
       el.dataset.propellerTracks = String(hover.tracks.filter(t => /^prop_[1-4]_jnt/i.test(t.name) && t.name.endsWith('.quaternion')).length);
     }, undefined, error => { console.warn('Animated drone could not load; using original drone.', error); });
-    scene.add(new THREE.HemisphereLight(0xffffff,0x303039,2.2));
-    const key=new THREE.DirectionalLight(0xffffff,3);key.position.set(-3,5,6);scene.add(key);
-    const rim=new THREE.DirectionalLight(0xf84900,4);rim.position.set(4,1,-4);scene.add(rim);
+    scene.add(new THREE.HemisphereLight(0xdfe8f5,0x24262b,.8));
+    const key=new THREE.DirectionalLight(0xf7fbff,2.0);key.position.set(-3,5,6);scene.add(key);
+    const rim=new THREE.DirectionalLight(0xff783c,1.1);rim.position.set(4,1,-4);scene.add(rim);
+    const fill = new THREE.DirectionalLight(0xa9bfdc,.6); fill.position.set(3,2,5); scene.add(fill);
     const resize=()=>{const w=el.clientWidth,h=el.clientHeight;if(!w||!h)return;renderer.setSize(w,h);camera.aspect=w/h;camera.updateProjectionMatrix();};
     resize();window.addEventListener('resize',resize);
     let frame=0,p=0,last=performance.now();
@@ -95,7 +140,7 @@ function Drone({ page }: { page: React.RefObject<HTMLDivElement | null> }) {
       mixer?.update(dt);
       renderer.render(scene,camera);
     };tick();
-    return()=>{disposed=true;mixer?.stopAllAction();if(aircraft)mixer?.uncacheRoot(aircraft.children[0]);cancelAnimationFrame(frame);window.removeEventListener('resize',resize);scene.traverse(o=>{if(o instanceof THREE.Mesh)o.geometry.dispose();});[shell,dark,lens,orange].forEach(m=>m.dispose());renderer.dispose();renderer.domElement.remove();};
+    return()=>{disposed=true;mixer?.stopAllAction();if(aircraft)mixer?.uncacheRoot(aircraft.children[0]);cancelAnimationFrame(frame);window.removeEventListener('resize',resize);scene.traverse(o=>{if(o instanceof THREE.Mesh)o.geometry.dispose();});[shell,dark,lens,orange,...modelMaterials].forEach(m=>m.dispose());environment.dispose();renderer.dispose();renderer.domElement.remove();};
   },[page]);
   return <div ref={mount} aria-hidden="true" className="pointer-events-none fixed inset-0 z-20 transition-opacity duration-300" />;
 }
