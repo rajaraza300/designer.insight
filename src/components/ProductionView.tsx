@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { ArrowUpRight, ChevronDown } from 'lucide-react';
 
 const categories = ['All work', 'Weddings', 'Fashion', 'Products', 'Events', 'Aerial'];
@@ -50,23 +51,51 @@ function Drone({ page }: { page: React.RefObject<HTMLDivElement | null> }) {
     }
     const gimbal=new THREE.Mesh(new THREE.SphereGeometry(.26,32,24),dark); gimbal.position.set(0,-.32,.68); drone.add(gimbal);
     const cameraLens=new THREE.Mesh(new THREE.CylinderGeometry(.15,.19,.13,32),lens); cameraLens.rotation.x=Math.PI/2; cameraLens.position.set(0,-.32,.88); drone.add(cameraLens);
+    const fallback = [...drone.children];
+    let mixer: THREE.AnimationMixer | undefined;
+    let aircraft: THREE.Object3D | undefined;
+    let disposed = false;
+    new GLTFLoader().load('/models/flying_drone_animation.glb', gltf => {
+      if (disposed) return;
+      const model = gltf.scene;
+      const hover = gltf.animations.find(clip => clip.name.toLowerCase() === 'hover');
+      if (!hover) return;
+      mixer = new THREE.AnimationMixer(model);
+      mixer.clipAction(hover).setLoop(THREE.LoopRepeat, Infinity).play();
+      mixer.update(0);
+      model.updateMatrixWorld(true);
+      const bounds = new THREE.Box3().setFromObject(model, true);
+      const size = bounds.getSize(new THREE.Vector3());
+      const center = bounds.getCenter(new THREE.Vector3());
+      if (!Number.isFinite(size.length()) || size.length() < 1e-6) { mixer.stopAllAction(); mixer = undefined; return; }
+      const normalized = new THREE.Group();
+      model.position.sub(center);
+      normalized.add(model);
+      normalized.scale.setScalar(3.35 / Math.max(size.x,size.y,size.z));
+      aircraft = normalized;
+      drone.add(normalized);
+      fallback.forEach(o => o.visible = false);
+      el.dataset.droneAnimation = 'hover';
+      el.dataset.propellerTracks = String(hover.tracks.filter(t => /^prop_[1-4]_jnt/i.test(t.name) && t.name.endsWith('.quaternion')).length);
+    }, undefined, error => { console.warn('Animated drone could not load; using original drone.', error); });
     scene.add(new THREE.HemisphereLight(0xffffff,0x303039,2.2));
     const key=new THREE.DirectionalLight(0xffffff,3);key.position.set(-3,5,6);scene.add(key);
     const rim=new THREE.DirectionalLight(0xf84900,4);rim.position.set(4,1,-4);scene.add(rim);
     const resize=()=>{const w=el.clientWidth,h=el.clientHeight;if(!w||!h)return;renderer.setSize(w,h);camera.aspect=w/h;camera.updateProjectionMatrix();};
     resize();window.addEventListener('resize',resize);
-    let frame=0,p=0;
-    const tick=()=>{frame=requestAnimationFrame(tick);const rect=page.current?.getBoundingClientRect();if(!rect)return;
+    let frame=0,p=0,last=performance.now();
+    const tick=()=>{frame=requestAnimationFrame(tick);const now=performance.now();const dt=Math.min((now-last)/1000,.05);last=now;const rect=page.current?.getBoundingClientRect();if(!rect)return;
       const target=Math.max(0,Math.min(1,-rect.top/Math.max(1,rect.height-innerHeight)));p+=(target-p)*.075;
       el.style.opacity=rect.bottom<80||rect.top>innerHeight?'0':'1';
       const mobile=innerWidth<768;const amplitude=mobile?1.05:2.65;
       drone.position.set(Math.sin(p*Math.PI*3)*amplitude, .35+Math.sin(p*Math.PI*2)*.65,0);
       drone.rotation.set(.1+Math.sin(p*8)*.16,p*2.2-.25,Math.sin(p*9)*.24);
       drone.scale.setScalar((mobile?.62:1)*(1-p*.55));
-      for(const rotor of rotors)rotor.rotation.y+=.45;
+      for(const rotor of rotors)rotor.rotation.y+=dt*27;
+      mixer?.update(dt);
       renderer.render(scene,camera);
     };tick();
-    return()=>{cancelAnimationFrame(frame);window.removeEventListener('resize',resize);scene.traverse(o=>{if(o instanceof THREE.Mesh)o.geometry.dispose();});[shell,dark,lens,orange].forEach(m=>m.dispose());renderer.dispose();renderer.domElement.remove();};
+    return()=>{disposed=true;mixer?.stopAllAction();if(aircraft)mixer?.uncacheRoot(aircraft.children[0]);cancelAnimationFrame(frame);window.removeEventListener('resize',resize);scene.traverse(o=>{if(o instanceof THREE.Mesh)o.geometry.dispose();});[shell,dark,lens,orange].forEach(m=>m.dispose());renderer.dispose();renderer.domElement.remove();};
   },[page]);
   return <div ref={mount} aria-hidden="true" className="pointer-events-none fixed inset-0 z-20 transition-opacity duration-300" />;
 }
@@ -79,6 +108,7 @@ export function ProductionView({onOpenQuote}:{onOpenQuote:()=>void}) {
       <p className="text-[#f84900] tracking-[.35em] text-xs font-bold">DESIGNER INSIGHT / PRODUCTION</p>
       <h1 className="text-5xl md:text-8xl font-black tracking-tighter mt-5">BEYOND<br/>THE FRAME.</h1>
       <div className="h-56 md:h-72" aria-hidden="true"/>
+      <p className="relative z-30 mb-3 text-[10px] text-neutral-400"><a href="https://sketchfab.com/3d-models/flying-drone-animation-3d24cf2b6c5d4dc78bbaca4fcdce5c0a" target="_blank" rel="noreferrer">Flying Drone animation</a> by Ervinas · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a> · scaled and integrated into scroll flight.</p>
       <p className="text-neutral-300">Photography. Cinematography. Creative Production.</p>
       <a href="#production-portfolio" className="relative z-30 mt-8 inline-flex items-center gap-2 rounded-full bg-[#f84900] px-6 py-3 font-bold">Explore production <ChevronDown size={18}/></a>
     </section>
