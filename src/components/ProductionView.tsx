@@ -150,7 +150,7 @@ function Drone({ page }: { page: React.RefObject<HTMLDivElement | null> }) {
       const flightPos=new THREE.Vector3(Math.sin(p*Math.PI*3)*amplitude,.35+Math.sin(p*Math.PI*2)*.65,0);
       const blend=THREE.MathUtils.smoothstep(launch,.12,1);
       drone.position.copy(groundPos).lerp(flightPos,blend);
-      drone.rotation.set(THREE.MathUtils.lerp(-.14,.1+Math.sin(p*8)*.16,blend),THREE.MathUtils.lerp(0,p*2.2-.25,blend),Math.sin(p*9)*.24*blend);
+      drone.rotation.set(THREE.MathUtils.lerp(-.33,.1+Math.sin(p*8)*.16,blend),THREE.MathUtils.lerp(0,p*2.2-.25,blend),Math.sin(p*9)*.24*blend);
       drone.scale.setScalar(THREE.MathUtils.lerp(mobile?.62:1,(mobile?.62:1)*(1-p*.55),blend));
       const destination=page.current?.querySelector<HTMLElement>('[data-drone-landing]')?.getBoundingClientRect();
       const landingTarget=destination&&started ? 1-THREE.MathUtils.smoothstep(destination.top,innerHeight*.30,innerHeight*.88) : 0;
@@ -164,7 +164,7 @@ function Drone({ page }: { page: React.RefObject<HTMLDivElement | null> }) {
         const settled=THREE.MathUtils.smoothstep(landing,0,1);
         const approach=endpoint.clone(); approach.y+=Math.sin(settled*Math.PI)*.28;
         drone.position.lerp(approach,settled);
-        drone.rotation.set(THREE.MathUtils.lerp(drone.rotation.x,-.14,settled),THREE.MathUtils.lerp(drone.rotation.y,0,settled),drone.rotation.z*(1-settled));
+        drone.rotation.set(THREE.MathUtils.lerp(drone.rotation.x,-.33,settled),THREE.MathUtils.lerp(drone.rotation.y,0,settled),drone.rotation.z*(1-settled));
         const worldWidth=2*camera.position.length()*Math.tan(THREE.MathUtils.degToRad(camera.fov/2))*camera.aspect;
         const finalScale=Math.min(.38,destination.width*.88/innerWidth*worldWidth/3.35);
         drone.scale.setScalar(THREE.MathUtils.lerp(drone.scale.x,finalScale,settled));
