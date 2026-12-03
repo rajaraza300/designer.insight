@@ -127,14 +127,6 @@ function Drone({ page }: { page: React.RefObject<HTMLDivElement | null> }) {
     const key=new THREE.DirectionalLight(0xf7fbff,2.0);key.position.set(-3,5,6);scene.add(key);
     const rim=new THREE.DirectionalLight(0xff783c,1.1);rim.position.set(4,1,-4);scene.add(rim);
     const fill = new THREE.DirectionalLight(0xa9bfdc,.6); fill.position.set(3,2,5); scene.add(fill);
-    // A separate reflected image of the actual drone, composited below the contact line.
-    const reflectionCanvas=document.createElement('canvas');
-    reflectionCanvas.setAttribute('aria-hidden','true');
-    Object.assign(reflectionCanvas.style,{position:'absolute',pointerEvents:'none',transform:'scaleY(-1)',transformOrigin:'center',filter:'blur(2px)',maskImage:'linear-gradient(to top, black, transparent 85%)',WebkitMaskImage:'linear-gradient(to top, black, transparent 85%)'});
-    el.insertBefore(reflectionCanvas,renderer.domElement);
-    const reflectionContext=reflectionCanvas.getContext('2d');
-    const projectedBounds=new THREE.Box3();
-    const screenPoint=new THREE.Vector3();
     const resize=()=>{const w=el.clientWidth,h=el.clientHeight;if(!w||!h)return;renderer.setSize(w,h);camera.aspect=w/h;camera.updateProjectionMatrix();};
     resize();window.addEventListener('resize',resize);
     let frame=0,p=0,last=performance.now(),launch=0,landing=0,started=false;
@@ -158,7 +150,7 @@ function Drone({ page }: { page: React.RefObject<HTMLDivElement | null> }) {
       const flightPos=new THREE.Vector3(Math.sin(p*Math.PI*3)*amplitude,.35+Math.sin(p*Math.PI*2)*.65,0);
       const blend=THREE.MathUtils.smoothstep(launch,.12,1);
       drone.position.copy(groundPos).lerp(flightPos,blend);
-      drone.rotation.set(THREE.MathUtils.lerp(-.33,.1+Math.sin(p*8)*.16,blend),THREE.MathUtils.lerp(0,p*2.2-.25,blend),Math.sin(p*9)*.24*blend);
+      drone.rotation.set(THREE.MathUtils.lerp(-.14,.1+Math.sin(p*8)*.16,blend),THREE.MathUtils.lerp(0,p*2.2-.25,blend),Math.sin(p*9)*.24*blend);
       drone.scale.setScalar(THREE.MathUtils.lerp(mobile?.62:1,(mobile?.62:1)*(1-p*.55),blend));
       const destination=page.current?.querySelector<HTMLElement>('[data-drone-landing]')?.getBoundingClientRect();
       const landingTarget=destination&&started ? 1-THREE.MathUtils.smoothstep(destination.top,innerHeight*.30,innerHeight*.88) : 0;
@@ -182,53 +174,9 @@ function Drone({ page }: { page: React.RefObject<HTMLDivElement | null> }) {
       mixer?.update(dt*spin);
       el.dataset.flightState=landing>.98?'landed':landing>.01?'landing':launch===0?'grounded':!started?'returning-to-hero':launch<1?'takeoff':'original-flight';
       if(destination&&landing>.98){el.style.opacity=destination.bottom<0||destination.top>innerHeight?'0':'1';}
-      const grounded=1-blend;
-      key.color.setRGB(1,1-grounded*.13,1-grounded*.28);
-      rim.intensity=1.1+grounded*.85;
-      fill.color.setRGB(.66+grounded*.34,.78-grounded*.10,.86-grounded*.36);
-      const bg=page.current?.querySelector<HTMLImageElement>('[data-studio-background]')?.getBoundingClientRect();
-      const shadow=page.current?.querySelector<HTMLElement>('[data-drone-shadow]');
-      // Fit the lowest projected model point to the studio floor, not the model center.
-      const floorY=bg&&anchor?Math.min(anchor.bottom-8,Math.max(anchor.top+anchor.height*.72,bg.top+bg.height*.78)):anchor?anchor.bottom-12:innerHeight*.8;
-      const sampleBounds=()=>{
-        drone.updateMatrixWorld(true);
-        projectedBounds.setFromObject(aircraft??drone,true);
-        let left=Infinity,right=-Infinity,top=Infinity,bottom=-Infinity;
-        for(const x of [projectedBounds.min.x,projectedBounds.max.x])for(const y of [projectedBounds.min.y,projectedBounds.max.y])for(const z of [projectedBounds.min.z,projectedBounds.max.z]){
-          screenPoint.set(x,y,z).project(camera);
-          const sx=(screenPoint.x+1)*innerWidth/2,sy=(1-screenPoint.y)*innerHeight/2;
-          left=Math.min(left,sx);right=Math.max(right,sx);top=Math.min(top,sy);bottom=Math.max(bottom,sy);
-        }
-        return {left,right,top,bottom};
-      };
-      if(grounded>.001&&landing<.01&&anchor){
-        const bounds=sampleBounds();
-        const shift=(bounds.bottom-floorY)*2/innerHeight*Math.tan(THREE.MathUtils.degToRad(camera.fov/2))*camera.position.length();
-        drone.position.y+=shift*grounded;
-      }
-      const floorBounds=grounded>.001&&landing<.01&&anchor?sampleBounds():null;
-      if(shadow&&anchor){
-        const width=floorBounds?Math.min(anchor.width*.9,(floorBounds.right-floorBounds.left)*.86):260;
-        shadow.style.width=width+'px';shadow.style.top=(floorY-anchor.top)+'px';
-        shadow.style.opacity=String(grounded*(1-landing));
-        shadow.style.filter='blur('+(3+blend*9)+'px)';
-        shadow.style.transform='translate(-50%,-45%) scaleY('+(1+blend*.8)+')';
-      }
       renderer.render(scene,camera);
-      if(reflectionContext&&floorBounds&&grounded>.01&&floorY>0&&floorY<innerHeight){
-        const ratio=renderer.getPixelRatio();
-        const x=Math.max(0,Math.floor(floorBounds.left)),y=Math.max(0,Math.floor(floorBounds.top));
-        const w=Math.min(innerWidth-x,Math.ceil(floorBounds.right)-x),h=Math.min(innerHeight-y,Math.ceil(floorBounds.bottom)-y);
-        if(w>0&&h>0){
-          const reflectedHeight=Math.max(1,Math.round(h*.36));
-          if(reflectionCanvas.width!==w||reflectionCanvas.height!==reflectedHeight){reflectionCanvas.width=w;reflectionCanvas.height=reflectedHeight;}
-          reflectionContext.clearRect(0,0,w,reflectedHeight);
-          reflectionContext.drawImage(renderer.domElement,x*ratio,y*ratio,w*ratio,h*ratio,0,0,w,reflectedHeight);
-          Object.assign(reflectionCanvas.style,{display:'block',left:x+'px',top:floorY+'px',width:w+'px',height:reflectedHeight+'px',opacity:String(.14*grounded)});
-        }else reflectionCanvas.style.display='none';
-      }else reflectionCanvas.style.display='none';
     };tick();
-    return()=>{disposed=true;mixer?.stopAllAction();if(aircraft)mixer?.uncacheRoot(aircraft.children[0]);cancelAnimationFrame(frame);window.removeEventListener('resize',resize);scene.traverse(o=>{if(o instanceof THREE.Mesh)o.geometry.dispose();});[shell,dark,lens,orange,...modelMaterials].forEach(m=>m.dispose());environment.dispose();renderer.dispose();renderer.domElement.remove();reflectionCanvas.remove();};
+    return()=>{disposed=true;mixer?.stopAllAction();if(aircraft)mixer?.uncacheRoot(aircraft.children[0]);cancelAnimationFrame(frame);window.removeEventListener('resize',resize);scene.traverse(o=>{if(o instanceof THREE.Mesh)o.geometry.dispose();});[shell,dark,lens,orange,...modelMaterials].forEach(m=>m.dispose());environment.dispose();renderer.dispose();renderer.domElement.remove();};
   },[page]);
   return <div ref={mount} aria-hidden="true" className="pointer-events-none fixed inset-0 z-20 transition-opacity duration-300" />;
 }
@@ -241,11 +189,11 @@ export function ProductionView({onOpenQuote}:{onOpenQuote:()=>void}) {
     <Drone page={page}/>
     <section className="min-h-screen relative flex flex-col items-center justify-center text-center px-6 pt-28 pb-12 bg-[radial-gradient(ellipse_at_center,#382015_0%,#070709_70%)]">
       <div aria-hidden="true" className="absolute inset-0 overflow-hidden pointer-events-none">
-        <img data-studio-background src="/Cinematic%20Studio%20Gear%20on%20Warm%20Reflections.png" alt="" fetchPriority="high" className="absolute bottom-0 left-0 w-full h-auto max-w-none" style={{maskImage:'linear-gradient(to bottom, transparent 0%, black 16%)',WebkitMaskImage:'linear-gradient(to bottom, transparent 0%, black 16%)'}}/>
+        <img src="/Cinematic%20Studio%20Gear%20on%20Warm%20Reflections.png" alt="" fetchPriority="high" className="absolute bottom-[clamp(24px,4.5vh,48px)] left-0 w-full h-auto max-w-none" style={{maskImage:'linear-gradient(to bottom, transparent 0%, black 16%)',WebkitMaskImage:'linear-gradient(to bottom, transparent 0%, black 16%)'}}/>
       </div>
       <p className="relative text-[#f84900] tracking-[.35em] text-xs font-bold">DESIGNER INSIGHT / PRODUCTION</p>
       <h1 className="relative text-5xl md:text-8xl font-black tracking-tighter mt-5">BEYOND<br/>THE FRAME.</h1>
-      <div data-drone-ground className="relative h-56 md:h-72 w-full" aria-hidden="true"><div data-drone-shadow className="absolute left-1/2 top-[86%] -translate-x-1/2 w-40 md:w-64 h-5 pointer-events-none" style={{background:'radial-gradient(ellipse at 13% 50%,rgba(0,0,0,.95),transparent 22%),radial-gradient(ellipse at 87% 50%,rgba(0,0,0,.95),transparent 22%),radial-gradient(ellipse at center,rgba(0,0,0,.72),transparent 69%)',filter:'blur(3px)'}}/></div>
+      <div data-drone-ground className="relative h-56 md:h-72 w-full" aria-hidden="true"><div className="absolute left-1/2 top-[86%] -translate-x-1/2 w-40 md:w-64 h-5 rounded-[100%] bg-black/60 blur-md"/></div>
       <p className="relative text-neutral-300">Photography. Cinematography. Creative Production.</p>
       <a href="#production-portfolio" className="relative z-30 mt-8 inline-flex items-center gap-2 rounded-full bg-[#f84900] px-6 py-3 font-bold">Explore production <ChevronDown size={18}/></a>
     </section>
