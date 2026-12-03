@@ -194,7 +194,6 @@ export function ProductionView({onOpenQuote}:{onOpenQuote:()=>void}) {
       <p className="relative text-[#f84900] tracking-[.35em] text-xs font-bold">DESIGNER INSIGHT / PRODUCTION</p>
       <h1 className="relative text-5xl md:text-8xl font-black tracking-tighter mt-5">BEYOND<br/>THE FRAME.</h1>
       <div data-drone-ground className="relative h-56 md:h-72 w-full" aria-hidden="true"><div className="absolute left-1/2 top-[86%] -translate-x-1/2 w-40 md:w-64 h-5 rounded-[100%] bg-black/60 blur-md"/></div>
-      <p className="relative z-30 mb-3 text-[10px] text-neutral-400"><a href="https://sketchfab.com/3d-models/flying-drone-animation-3d24cf2b6c5d4dc78bbaca4fcdce5c0a" target="_blank" rel="noreferrer">Flying Drone animation</a> by Ervinas · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a> · scaled and integrated into scroll flight.</p>
       <p className="relative text-neutral-300">Photography. Cinematography. Creative Production.</p>
       <a href="#production-portfolio" className="relative z-30 mt-8 inline-flex items-center gap-2 rounded-full bg-[#f84900] px-6 py-3 font-bold">Explore production <ChevronDown size={18}/></a>
     </section>

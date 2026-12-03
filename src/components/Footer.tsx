@@ -263,7 +263,13 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate, onOpenQuote }) => {
         {/* Bottom Credits & Copyright */}
         <div className="pt-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-neutral-500">
           <p>© 2026 Designer Insight - Design & Advertising Agency. All Rights Reserved.</p>
-          <div className="flex items-center gap-6">
+          <div className="flex items-center gap-6 flex-wrap justify-center">
+            <details className="relative text-[11px] text-neutral-500">
+              <summary className="cursor-pointer list-none hover:text-neutral-300 focus-visible:outline focus-visible:outline-1 focus-visible:outline-neutral-400">3D Asset Credits</summary>
+              <div className="absolute bottom-full mb-2 right-0 z-40 w-64 max-w-[80vw] rounded-lg border border-neutral-700 bg-neutral-900 p-3 text-xs leading-relaxed text-neutral-300 shadow-lg">
+                <a className="underline underline-offset-2" href="https://sketchfab.com/3d-models/flying-drone-animation-3d24cf2b6c5d4dc78bbaca4fcdce5c0a" target="_blank" rel="noreferrer">Flying Drone animation</a> by Ervinas. Licensed under <a className="underline underline-offset-2" href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>. Modified materials, scale and scroll-driven animation.
+              </div>
+            </details>
             <button onClick={() => handleNav('faqs')} className="hover:text-neutral-300 transition-colors cursor-pointer">
               Privacy Policy
             </button>
