@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { ArrowUpRight, ChevronDown } from 'lucide-react';
+import { ArrowUpRight, ChevronDown, Volume2, VolumeX } from 'lucide-react';
 
 const categories = ['All work', 'Weddings', 'Fashion', 'Products', 'Events', 'Aerial'];
 const albums = [
@@ -147,6 +147,8 @@ function Drone({ page }: { page: React.RefObject<HTMLDivElement | null> }) {
 export function ProductionView({onOpenQuote}:{onOpenQuote:()=>void}) {
   const page=useRef<HTMLDivElement>(null);
   const [filter,setFilter]=useState('All work');
+  const [aerialMuted,setAerialMuted]=useState(true);
+  const aerialVideo=useRef<HTMLVideoElement>(null);
   return <div ref={page} className="relative bg-[#070709] text-white overflow-hidden">
     <Drone page={page}/>
     <section className="min-h-screen relative flex flex-col items-center justify-center text-center px-6 pt-28 pb-12 bg-[radial-gradient(ellipse_at_center,#382015_0%,#070709_70%)]">
@@ -165,7 +167,7 @@ export function ProductionView({onOpenQuote}:{onOpenQuote:()=>void}) {
       <div className="grid md:grid-cols-2 gap-8">{albums.filter(a=>filter==='All work'||a.category===filter).map((a,i)=><article key={a.title} className="min-w-0"><div className={'rounded-2xl border border-neutral-800 bg-gradient-to-br from-neutral-800 to-neutral-950 flex items-center justify-center '+(i%3===0?'aspect-[4/3]':'aspect-video')}><span className="text-neutral-500 text-xs uppercase tracking-widest">Portfolio imagery pending</span></div><h3 className="text-2xl font-bold mt-4">{a.title}</h3><p className="text-neutral-400 text-sm">{a.detail}</p></article>)}</div>
     </section>
     <section className="bg-neutral-950 border-y border-neutral-800 px-6 py-24"><div className="max-w-7xl mx-auto"><p className="text-[#f84900] text-xs tracking-widest">03 / CINEMATOGRAPHY</p><h2 className="text-4xl md:text-6xl font-black my-5">Stories in motion.</h2><div className="grid md:grid-cols-3 gap-6">{['Wedding films','Commercial productions','Event highlights'].map(t=><article key={t}><div className="aspect-video bg-neutral-900 border border-neutral-800 rounded-2xl grid place-items-center text-neutral-500 text-sm">Film pending</div><h3 className="font-bold mt-3">{t}</h3></article>)}</div></div></section>
-    <section className="max-w-7xl mx-auto px-6 py-24"><p className="text-[#f84900] text-xs tracking-widest">04 / AERIAL</p><h2 className="text-4xl md:text-6xl font-black my-5">Above the ordinary.</h2><div className="aspect-video bg-gradient-to-b from-neutral-800 to-neutral-950 rounded-2xl grid place-items-center text-neutral-500 text-sm">Aerial footage pending</div></section>
+    <section className="max-w-7xl mx-auto px-6 py-24"><p className="text-[#f84900] text-xs tracking-widest">04 / AERIAL</p><h2 className="text-4xl md:text-6xl font-black my-5">Above the ordinary.</h2><div className="relative aspect-video bg-neutral-950 rounded-2xl overflow-hidden"><video ref={aerialVideo} src="/aerial-footage.mp4" autoPlay loop muted={aerialMuted} playsInline preload="auto" className="w-full h-full object-contain" aria-label="Aerial footage"/><button type="button" onClick={()=>{const video=aerialVideo.current;if(!video)return;video.muted=!video.muted;setAerialMuted(video.muted);if(video.paused)void video.play().catch(()=>{});}} aria-label={aerialMuted?'Unmute aerial footage':'Mute aerial footage'} className="absolute bottom-3 right-3 z-30 grid h-9 w-9 place-items-center rounded-full bg-black/60 text-white hover:bg-black/80 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white">{aerialMuted?<VolumeX size={17}/>:<Volume2 size={17}/>}</button></div></section>
     <section className="text-center px-6 py-28 bg-[radial-gradient(ellipse_at_center,#382015_0%,#070709_75%)]"><h2 className="text-4xl md:text-6xl font-black">Your vision. Our production.</h2><button onClick={onOpenQuote} className="relative z-30 inline-flex items-center gap-2 bg-[#f84900] rounded-full px-7 py-4 font-bold mt-8">Start your production <ArrowUpRight size={18}/></button></section>
   </div>;
 }
