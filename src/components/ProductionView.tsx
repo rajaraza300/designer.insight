@@ -130,14 +130,18 @@ function Drone({ page }: { page: React.RefObject<HTMLDivElement | null> }) {
     const resize=()=>{const w=el.clientWidth,h=el.clientHeight;if(!w||!h)return;renderer.setSize(w,h);camera.aspect=w/h;camera.updateProjectionMatrix();};
     resize();window.addEventListener('resize',resize);
     let frame=0,p=0,last=performance.now(),launch=0,landing=0,started=false;
-    const initialScroll=window.scrollY;
-    const trigger=()=>{if(Math.abs(window.scrollY-initialScroll)>2)started=true;};
-    window.addEventListener('scroll',trigger,{passive:true});
+
     const tick=()=>{frame=requestAnimationFrame(tick);const now=performance.now();const dt=Math.min((now-last)/1000,.05);last=now;const rect=page.current?.getBoundingClientRect();if(!rect)return;
       const target=Math.max(0,Math.min(1,-rect.top/Math.max(1,rect.height-innerHeight)));p+=(target-p)*.075;
       el.style.opacity=rect.bottom<80||rect.top>innerHeight?'0':'1';
       const mobile=innerWidth<768;const amplitude=mobile?1.05:2.65;
-      if(started)launch=Math.min(1,launch+dt/1.05);
+      // Reverse take-off as the scroll returns to the hero; use the page's own top.
+      const offset=Math.max(0,-rect.top);
+      started=offset>2;
+      const launchTarget=started?THREE.MathUtils.smoothstep(offset,2,Math.min(180,innerHeight*.24)):0;
+      const step=dt/1.05;
+      launch+=THREE.MathUtils.clamp(launchTarget-launch,-step,step);
+      if(!started&&launch<.015){launch=0;p=0;landing=0;}
       const anchor=groundAnchor()?.getBoundingClientRect();
       const groundNdc=anchor ? 1-2*(anchor.top+anchor.height*.66)/innerHeight : -.42;
       const ground=new THREE.Vector3(0,groundNdc,0).unproject(camera);
@@ -168,11 +172,11 @@ function Drone({ page }: { page: React.RefObject<HTMLDivElement | null> }) {
       const spin=THREE.MathUtils.smoothstep(launch,0,.2)*(1-THREE.MathUtils.smoothstep(landing,.65,.98));
       for(const rotor of rotors)rotor.rotation.y+=dt*27*spin;
       mixer?.update(dt*spin);
-      el.dataset.flightState=landing>.98?'landed':landing>.01?'landing':!started?'grounded':launch<1?'takeoff':'original-flight';
+      el.dataset.flightState=landing>.98?'landed':landing>.01?'landing':launch===0?'grounded':!started?'returning-to-hero':launch<1?'takeoff':'original-flight';
       if(destination&&landing>.98){el.style.opacity=destination.bottom<0||destination.top>innerHeight?'0':'1';}
       renderer.render(scene,camera);
     };tick();
-    return()=>{disposed=true;mixer?.stopAllAction();if(aircraft)mixer?.uncacheRoot(aircraft.children[0]);cancelAnimationFrame(frame);window.removeEventListener('resize',resize);window.removeEventListener('scroll',trigger);scene.traverse(o=>{if(o instanceof THREE.Mesh)o.geometry.dispose();});[shell,dark,lens,orange,...modelMaterials].forEach(m=>m.dispose());environment.dispose();renderer.dispose();renderer.domElement.remove();};
+    return()=>{disposed=true;mixer?.stopAllAction();if(aircraft)mixer?.uncacheRoot(aircraft.children[0]);cancelAnimationFrame(frame);window.removeEventListener('resize',resize);scene.traverse(o=>{if(o instanceof THREE.Mesh)o.geometry.dispose();});[shell,dark,lens,orange,...modelMaterials].forEach(m=>m.dispose());environment.dispose();renderer.dispose();renderer.domElement.remove();};
   },[page]);
   return <div ref={mount} aria-hidden="true" className="pointer-events-none fixed inset-0 z-20 transition-opacity duration-300" />;
 }
