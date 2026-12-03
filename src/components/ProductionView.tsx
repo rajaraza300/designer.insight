@@ -34,6 +34,8 @@ function Drone({ page }: { page: React.RefObject<HTMLDivElement | null> }) {
     room.dispose(); pmrem.dispose();
     const camera = new THREE.PerspectiveCamera(38, 1, .1, 100);
     camera.position.set(0, 3.2, 9);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     camera.lookAt(0, 0, 0);
     const drone = new THREE.Group();
     scene.add(drone);
@@ -61,6 +63,48 @@ function Drone({ page }: { page: React.RefObject<HTMLDivElement | null> }) {
     const gimbal=new THREE.Mesh(new THREE.SphereGeometry(.26,32,24),dark); gimbal.position.set(0,-.32,.68); drone.add(gimbal);
     const cameraLens=new THREE.Mesh(new THREE.CylinderGeometry(.15,.19,.13,32),lens); cameraLens.rotation.x=Math.PI/2; cameraLens.position.set(0,-.32,.88); drone.add(cameraLens);
     const fallback = [...drone.children];
+    let groundOffset = .45;
+    const studio = new THREE.Group(); scene.add(studio);
+    const steel = new THREE.MeshStandardMaterial({color:0x34363a,metalness:.7,roughness:.42});
+    const fabric = new THREE.MeshStandardMaterial({color:0x17171a,roughness:.92});
+    const warm = new THREE.MeshStandardMaterial({color:0xffd6a2,emissive:0xffaa55,emissiveIntensity:2});
+    const screen = new THREE.MeshStandardMaterial({color:0x254657,emissive:0x173745,emissiveIntensity:.6});
+    const floorY = -1.35;
+    const floorMat = new THREE.MeshStandardMaterial({color:0x211a18,roughness:.66,metalness:.15,transparent:true,opacity:.92});
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(28,12),floorMat);
+    floor.rotation.x=-Math.PI/2;floor.position.set(0,floorY,-1);floor.receiveShadow=true;studio.add(floor);
+    const rod=(a:THREE.Vector3,b:THREE.Vector3,r:number,mat:THREE.Material,g:THREE.Group)=>{
+      const d=b.clone().sub(a);const m=new THREE.Mesh(new THREE.CylinderGeometry(r,r,d.length(),12),mat);
+      m.position.copy(a.clone().add(b).multiplyScalar(.5));m.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),d.normalize());g.add(m);return m;
+    };
+    const tripod=(g:THREE.Group,h:number)=>{
+      for(let i=0;i<3;i++){const t=i*Math.PI*2/3;rod(new THREE.Vector3(0,h,0),new THREE.Vector3(Math.cos(t)*.58,0,Math.sin(t)*.58),.035,steel,g);}
+      rod(new THREE.Vector3(0,0,0),new THREE.Vector3(0,h,0),.045,steel,g);
+    };
+    const gear=(x:number,z:number)=>{const g=new THREE.Group();g.position.set(x,floorY,z);studio.add(g);return g;};
+    const cinema=(x:number,z:number,h:number)=>{
+      const g=gear(x,z);tripod(g,h);
+      box(.62,.42,.47,0,h+.24,0,dark,g);box(.29,.14,.35,0,h+.52,0,steel,g);
+      const barrel=new THREE.Mesh(new THREE.CylinderGeometry(.19,.23,.48,32),dark);barrel.rotation.x=Math.PI/2;barrel.position.set(0,h+.24,.43);g.add(barrel);
+      const glass=new THREE.Mesh(new THREE.CircleGeometry(.15,32),lens);glass.position.set(0,h+.24,.68);g.add(glass);
+      box(.48,.32,.055,-.42,h+.48,0,steel,g);box(.41,.25,.012,-.42,h+.48,.035,screen,g);g.rotation.y=x<0?.27:-.27;return g;
+    };
+    const leftCamera=cinema(-3.7,-.5,1.65);
+    const rightGimbal=cinema(3.05,.25,.85);
+    const light=gear(3.95,-.65);tripod(light,2.3);
+    const head=new THREE.Group();head.position.y=2.35;head.rotation.y=-.38;head.rotation.x=-.16;light.add(head);
+    box(.95,.95,.32,0,0,0,fabric,head);box(.8,.8,.025,0,0,.18,warm,head);
+    for(let i=-3;i<=3;i++){box(.018,.8,.035,i*.1,0,.21,dark,head);box(.8,.018,.035,0,i*.1,.21,dark,head);}
+    const flightCase=(x:number,z:number)=>{const g=gear(x,z);box(1.05,.57,.7,0,.3,0,dark,g);for(const sx of [-1,1]){box(.035,.59,.72,sx*.51,.3,0,steel,g);box(.1,.12,.035,sx*.3,.43,.37,steel,g);}box(1.07,.035,.72,0,.59,0,steel,g);return g;};
+    const leftCase=flightCase(-2.75,.7);box(.65,.43,.05,0,.86,0,steel,leftCase);box(.58,.36,.012,0,.86,.035,screen,leftCase);
+    const rightCase=flightCase(4.45,.9);
+    const chair=gear(4.65,-.05);
+    for(const sx of [-1,1]){rod(new THREE.Vector3(sx*.42,0,-.34),new THREE.Vector3(-sx*.42,.92,.34),.035,steel,chair);rod(new THREE.Vector3(sx*.42,0,.34),new THREE.Vector3(-sx*.42,.92,-.34),.035,steel,chair);rod(new THREE.Vector3(sx*.42,.8,-.34),new THREE.Vector3(sx*.42,1.56,-.34),.035,steel,chair);}
+    box(.86,.045,.68,0,.86,0,fabric,chair);box(.84,.43,.045,0,1.34,-.34,fabric,chair);
+    box(.52,.3,.05,0,.78,.2,dark,rightCase);for(let i=0;i<4;i++)box(.06,.045,.055,-.2+i*.13,.96,.2,steel,rightCase);
+    const props=[leftCamera,rightGimbal,light,leftCase,rightCase,chair];
+    studio.traverse(o=>{if(o instanceof THREE.Mesh&&o!==floor){o.castShadow=true;o.receiveShadow=true;}});
+    drone.traverse(o=>{if(o instanceof THREE.Mesh)o.castShadow=true;});
     let mixer: THREE.AnimationMixer | undefined;
     let aircraft: THREE.Object3D | undefined;
     let disposed = false;
@@ -102,7 +146,8 @@ function Drone({ page }: { page: React.RefObject<HTMLDivElement | null> }) {
         });
         obj.material = Array.isArray(obj.material) ? replacements : replacements[0];
       });
-      const hover = gltf.animations.find(clip => clip.name.toLowerCase() === 'hover');
+      const sourceHover = gltf.animations.find(clip => clip.name.toLowerCase() === 'hover');
+      const hover = sourceHover ? new THREE.AnimationClip('hover',sourceHover.duration,sourceHover.tracks.filter(t=>/^prop_[1-4]_jnt/i.test(t.name)&&t.name.endsWith('.quaternion'))) : undefined;
       if (!hover) return;
       mixer = new THREE.AnimationMixer(model);
       mixer.clipAction(hover).setLoop(THREE.LoopRepeat, Infinity).play();
@@ -118,31 +163,41 @@ function Drone({ page }: { page: React.RefObject<HTMLDivElement | null> }) {
       normalized.scale.setScalar(3.35 / Math.max(size.x,size.y,size.z));
       aircraft = normalized;
       drone.add(normalized);
+      drone.updateMatrixWorld(true);
+      groundOffset=(center.y-bounds.min.y)*normalized.scale.x;
+      model.traverse(o=>{if(o instanceof THREE.Mesh)o.castShadow=true;});
       fallback.forEach(o => o.visible = false);
       el.dataset.droneAnimation = 'hover';
       el.dataset.propellerTracks = String(hover.tracks.filter(t => /^prop_[1-4]_jnt/i.test(t.name) && t.name.endsWith('.quaternion')).length);
     }, undefined, error => { console.warn('Animated drone could not load; using original drone.', error); });
     scene.add(new THREE.HemisphereLight(0xdfe8f5,0x24262b,.8));
-    const key=new THREE.DirectionalLight(0xf7fbff,2.0);key.position.set(-3,5,6);scene.add(key);
+    const key=new THREE.DirectionalLight(0xf7fbff,2.0);key.position.set(-3,5,6);key.castShadow=true;key.shadow.mapSize.set(1024,1024);key.shadow.camera.left=-7;key.shadow.camera.right=7;key.shadow.camera.top=5;key.shadow.camera.bottom=-5;key.shadow.bias=-.0005;scene.add(key);
     const rim=new THREE.DirectionalLight(0xff783c,1.1);rim.position.set(4,1,-4);scene.add(rim);
     const fill = new THREE.DirectionalLight(0xa9bfdc,.6); fill.position.set(3,2,5); scene.add(fill);
-    const resize=()=>{const w=el.clientWidth,h=el.clientHeight;if(!w||!h)return;renderer.setSize(w,h);camera.aspect=w/h;camera.updateProjectionMatrix();};
+    const resize=()=>{const w=el.clientWidth,h=el.clientHeight;if(!w||!h)return;renderer.setSize(w,h);camera.aspect=w/h;camera.position.set(0,3.2,Math.max(9,14/Math.max(1,camera.aspect)));camera.lookAt(0,-.15,0);camera.updateProjectionMatrix();};
     resize();window.addEventListener('resize',resize);
-    let frame=0,p=0,last=performance.now();
+    let frame=0,p=0,last=performance.now(),started=false;
+    const initialScroll=window.scrollY;
+    const launch=()=>{if(Math.abs(window.scrollY-initialScroll)>2)started=true;};
+    window.addEventListener('scroll',launch,{passive:true});
     const tick=()=>{frame=requestAnimationFrame(tick);const now=performance.now();const dt=Math.min((now-last)/1000,.05);last=now;const rect=page.current?.getBoundingClientRect();if(!rect)return;
-      const target=Math.max(0,Math.min(1,-rect.top/Math.max(1,rect.height-innerHeight)));p+=(target-p)*.075;
-      el.style.opacity=rect.bottom<80||rect.top>innerHeight?'0':'1';
-      const mobile=innerWidth<768;const amplitude=mobile?1.05:2.65;
-      drone.position.set(Math.sin(p*Math.PI*3)*amplitude, .35+Math.sin(p*Math.PI*2)*.65,0);
-      drone.rotation.set(.1+Math.sin(p*8)*.16,p*2.2-.25,Math.sin(p*9)*.24);
-      drone.scale.setScalar((mobile?.62:1)*(1-p*.55));
-      for(const rotor of rotors)rotor.rotation.y+=dt*27;
-      mixer?.update(dt);
+      const target=started?1:0;
+      p+=(target-p)*(1-Math.exp(-dt*3.8));
+      const lift=THREE.MathUtils.smoothstep(p,.12,.96);
+      const mobile=innerWidth<768;
+      const scale=mobile?.72:1;
+      drone.scale.setScalar(scale);
+      drone.position.set(0,floorY+groundOffset*scale+lift*1.15+(started?Math.sin(now*.0024)*.035*lift:0),0);
+      drone.rotation.set(0,-.12,0);
+      props.forEach(g=>g.visible=!mobile);
+      for(const rotor of rotors)rotor.rotation.y+=dt*35*p;
+      mixer?.update(dt*p);
+      el.dataset.flightState=!started?'grounded':p<.94?'takeoff':'hover';
       renderer.render(scene,camera);
     };tick();
-    return()=>{disposed=true;mixer?.stopAllAction();if(aircraft)mixer?.uncacheRoot(aircraft.children[0]);cancelAnimationFrame(frame);window.removeEventListener('resize',resize);scene.traverse(o=>{if(o instanceof THREE.Mesh)o.geometry.dispose();});[shell,dark,lens,orange,...modelMaterials].forEach(m=>m.dispose());environment.dispose();renderer.dispose();renderer.domElement.remove();};
+    return()=>{disposed=true;mixer?.stopAllAction();if(aircraft)mixer?.uncacheRoot(aircraft.children[0]);cancelAnimationFrame(frame);window.removeEventListener('resize',resize);window.removeEventListener('scroll',launch);scene.traverse(o=>{if(o instanceof THREE.Mesh)o.geometry.dispose();});[shell,dark,lens,orange,steel,fabric,warm,screen,floorMat,...modelMaterials].forEach(m=>m.dispose());environment.dispose();renderer.dispose();renderer.domElement.remove();};
   },[page]);
-  return <div ref={mount} aria-hidden="true" className="pointer-events-none fixed inset-0 z-20 transition-opacity duration-300" />;
+  return <div ref={mount} aria-hidden="true" className="pointer-events-none absolute inset-0 z-10" />;
 }
 export function ProductionView({onOpenQuote}:{onOpenQuote:()=>void}) {
   const page=useRef<HTMLDivElement>(null);
@@ -150,11 +205,10 @@ export function ProductionView({onOpenQuote}:{onOpenQuote:()=>void}) {
   const [aerialMuted,setAerialMuted]=useState(true);
   const aerialVideo=useRef<HTMLVideoElement>(null);
   return <div ref={page} className="relative bg-[#070709] text-white overflow-hidden">
-    <Drone page={page}/>
     <section className="min-h-screen relative flex flex-col items-center justify-center text-center px-6 pt-28 pb-12 bg-[radial-gradient(ellipse_at_center,#382015_0%,#070709_70%)]">
       <p className="text-[#f84900] tracking-[.35em] text-xs font-bold">DESIGNER INSIGHT / PRODUCTION</p>
       <h1 className="text-5xl md:text-8xl font-black tracking-tighter mt-5">BEYOND<br/>THE FRAME.</h1>
-      <div className="h-56 md:h-72" aria-hidden="true"/>
+      <div className="relative w-full max-w-7xl h-[300px] md:h-[420px] mt-3" aria-hidden="true"><Drone page={page}/></div>
       <p className="relative z-30 mb-3 text-[10px] text-neutral-400"><a href="https://sketchfab.com/3d-models/flying-drone-animation-3d24cf2b6c5d4dc78bbaca4fcdce5c0a" target="_blank" rel="noreferrer">Flying Drone animation</a> by Ervinas · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a> · scaled and integrated into scroll flight.</p>
       <p className="text-neutral-300">Photography. Cinematography. Creative Production.</p>
       <a href="#production-portfolio" className="relative z-30 mt-8 inline-flex items-center gap-2 rounded-full bg-[#f84900] px-6 py-3 font-bold">Explore production <ChevronDown size={18}/></a>
