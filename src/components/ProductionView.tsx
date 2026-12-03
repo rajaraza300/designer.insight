@@ -188,6 +188,9 @@ export function ProductionView({onOpenQuote}:{onOpenQuote:()=>void}) {
   return <div ref={page} className="relative bg-[#070709] text-white overflow-hidden">
     <Drone page={page}/>
     <section className="min-h-screen relative flex flex-col items-center justify-center text-center px-6 pt-28 pb-12 bg-[radial-gradient(ellipse_at_center,#382015_0%,#070709_70%)]">
+      <div aria-hidden="true" className="absolute inset-0 overflow-hidden pointer-events-none">
+        <img src="/Cinematic%20Studio%20Gear%20on%20Warm%20Reflections.png" alt="" fetchPriority="high" className="absolute bottom-0 left-0 w-full h-auto max-w-none" style={{maskImage:'linear-gradient(to bottom, transparent 0%, black 16%)',WebkitMaskImage:'linear-gradient(to bottom, transparent 0%, black 16%)'}}/>
+      </div>
       <p className="relative text-[#f84900] tracking-[.35em] text-xs font-bold">DESIGNER INSIGHT / PRODUCTION</p>
       <h1 className="relative text-5xl md:text-8xl font-black tracking-tighter mt-5">BEYOND<br/>THE FRAME.</h1>
       <div data-drone-ground className="relative h-56 md:h-72 w-full" aria-hidden="true"><div className="absolute left-1/2 top-[86%] -translate-x-1/2 w-40 md:w-64 h-5 rounded-[100%] bg-black/60 blur-md"/></div>
