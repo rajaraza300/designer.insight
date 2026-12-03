@@ -6,12 +6,12 @@ import { ArrowUpRight, ChevronDown, Volume2, VolumeX } from 'lucide-react';
 
 const categories = ['All work', 'Weddings', 'Fashion', 'Products', 'Events', 'Aerial'];
 const albums = [
-  { title: 'Wedding stories', category: 'Weddings', detail: 'Mehndi · Nikkah · Barat · Walima' },
-  { title: 'Couple sessions', category: 'Weddings', detail: 'Portraits · Engagements' },
-  { title: 'Fashion editorials', category: 'Fashion', detail: 'Lookbooks · Campaigns' },
-  { title: 'Product imagery', category: 'Products', detail: 'Studio · Lifestyle' },
-  { title: 'Event coverage', category: 'Events', detail: 'Corporate · Celebrations' },
-  { title: 'Above the ordinary', category: 'Aerial', detail: 'Landscape · Drone photography' },
+  { title: 'Wedding stories', image: '/wedding-stories.webp', aspect: '4/3', alt: 'Bride and groom in a traditional wedding courtyard', category: 'Weddings', detail: 'Mehndi · Nikkah · Barat · Walima' },
+  { title: 'Couple sessions', image: '/couple-sessions.webp', aspect: '16/9', alt: 'Couple in traditional formalwear in a heritage courtyard', category: 'Weddings', detail: 'Portraits · Engagements' },
+  { title: 'Fashion editorials', image: '/fashion-editorials.webp', aspect: '16/9', alt: 'Model wearing an embroidered designer outfit', category: 'Fashion', detail: 'Lookbooks · Campaigns' },
+  { title: 'Product imagery', image: '/product-imagery.webp', aspect: '4/3', alt: 'Amber perfume bottle on natural stone', category: 'Products', detail: 'Studio · Lifestyle' },
+  { title: 'Event coverage', image: '/event-coverage.webp', aspect: '16/9', alt: 'Professionals at a corporate reception', category: 'Events', detail: 'Corporate · Celebrations' },
+  { title: 'Above the ordinary', image: '/aerial-photography.webp', aspect: '16/9', alt: 'Illustrative aerial view of Islamabad and the Margalla Hills', category: 'Aerial', detail: 'Landscape · Drone photography' },
 ];
 function Drone({ page }: { page: React.RefObject<HTMLDivElement | null> }) {
   const mount = useRef<HTMLDivElement>(null);
@@ -200,9 +200,9 @@ export function ProductionView({onOpenQuote}:{onOpenQuote:()=>void}) {
     <section id="production-portfolio" className="max-w-7xl mx-auto px-6 py-24 scroll-mt-24">
       <p className="text-[#f84900] text-xs tracking-widest">02 / PHOTOGRAPHY</p>
       <h2 className="text-4xl md:text-6xl font-black mt-3">Moments worth keeping.</h2>
-      <p className="text-neutral-400 mt-4">Explore our production categories. Portfolio imagery will be added as approved assets become available.</p>
+      <p className="text-neutral-400 mt-4">Explore our production categories through AI-generated conceptual photography samples.</p>
       <div className="relative z-30 flex flex-wrap gap-2 my-10">{categories.map(c=><button key={c} aria-pressed={filter===c} onClick={()=>setFilter(c)} className={'rounded-full px-5 py-2 text-sm border '+(filter===c?'bg-[#f84900] border-[#f84900]':'border-neutral-700 bg-neutral-900')}>{c}</button>)}</div>
-      <div className="grid md:grid-cols-2 gap-8">{albums.filter(a=>filter==='All work'||a.category===filter).map((a,i)=><article key={a.title} className="min-w-0"><div className={'rounded-2xl border border-neutral-800 bg-gradient-to-br from-neutral-800 to-neutral-950 flex items-center justify-center '+(i%3===0?'aspect-[4/3]':'aspect-video')}><span className="text-neutral-500 text-xs uppercase tracking-widest">Portfolio imagery pending</span></div><h3 className="text-2xl font-bold mt-4">{a.title}</h3><p className="text-neutral-400 text-sm">{a.detail}</p></article>)}</div>
+      <div className="grid md:grid-cols-2 gap-8">{albums.filter(a=>filter==='All work'||a.category===filter).map(a=><article key={a.title} className="min-w-0"><div className="rounded-2xl border border-neutral-800 bg-neutral-950 overflow-hidden" style={{aspectRatio:a.aspect}}><img src={a.image} alt={a.alt} loading="lazy" decoding="async" className="block w-full h-full object-contain"/></div><h3 className="text-2xl font-bold mt-4">{a.title}</h3><p className="text-neutral-400 text-sm">{a.detail}</p></article>)}</div>
     </section>
     <section className="bg-neutral-950 border-y border-neutral-800 px-6 py-24"><div className="max-w-7xl mx-auto"><p className="text-[#f84900] text-xs tracking-widest">03 / CINEMATOGRAPHY</p><h2 className="text-4xl md:text-6xl font-black my-5">Stories in motion.</h2><div className="grid md:grid-cols-3 gap-6">{['Wedding films','Commercial productions','Event highlights'].map(t=><article key={t}><div className="aspect-video bg-neutral-900 border border-neutral-800 rounded-2xl grid place-items-center text-neutral-500 text-sm">Film pending</div><h3 className="font-bold mt-3">{t}</h3></article>)}</div></div></section>
     <section className="max-w-7xl mx-auto px-6 py-24"><p className="text-[#f84900] text-xs tracking-widest">04 / AERIAL</p><div className="flex items-center gap-3 md:gap-6 my-5"><h2 className="text-4xl md:text-6xl font-black">Above the ordinary.</h2><div data-drone-landing aria-hidden="true" className="relative shrink-0 w-[76px] h-14 md:w-40 md:h-[72px]"/></div><div className="relative aspect-video bg-neutral-950 rounded-2xl overflow-hidden"><video ref={aerialVideo} src="/aerial-footage.mp4" autoPlay loop muted={aerialMuted} playsInline preload="auto" className="w-full h-full object-contain" aria-label="Aerial footage"/><button type="button" onClick={()=>{const video=aerialVideo.current;if(!video)return;video.muted=!video.muted;setAerialMuted(video.muted);if(video.paused)void video.play().catch(()=>{});}} aria-label={aerialMuted?'Unmute aerial footage':'Mute aerial footage'} className="absolute bottom-3 right-3 z-30 grid h-9 w-9 place-items-center rounded-full bg-black/60 text-white hover:bg-black/80 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white">{aerialMuted?<VolumeX size={17}/>:<Volume2 size={17}/>}</button></div></section>
