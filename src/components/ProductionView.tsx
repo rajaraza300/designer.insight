@@ -129,7 +129,7 @@ function Drone({ page }: { page: React.RefObject<HTMLDivElement | null> }) {
     const fill = new THREE.DirectionalLight(0xa9bfdc,.6); fill.position.set(3,2,5); scene.add(fill);
     const resize=()=>{const w=el.clientWidth,h=el.clientHeight;if(!w||!h)return;renderer.setSize(w,h);camera.aspect=w/h;camera.updateProjectionMatrix();};
     resize();window.addEventListener('resize',resize);
-    let frame=0,p=0,last=performance.now(),launch=0,started=false;
+    let frame=0,p=0,last=performance.now(),launch=0,landing=0,started=false;
     const initialScroll=window.scrollY;
     const trigger=()=>{if(Math.abs(window.scrollY-initialScroll)>2)started=true;};
     window.addEventListener('scroll',trigger,{passive:true});
@@ -148,10 +148,28 @@ function Drone({ page }: { page: React.RefObject<HTMLDivElement | null> }) {
       drone.position.copy(groundPos).lerp(flightPos,blend);
       drone.rotation.set(THREE.MathUtils.lerp(-.14,.1+Math.sin(p*8)*.16,blend),THREE.MathUtils.lerp(0,p*2.2-.25,blend),Math.sin(p*9)*.24*blend);
       drone.scale.setScalar(THREE.MathUtils.lerp(mobile?.62:1,(mobile?.62:1)*(1-p*.55),blend));
-      const spin=THREE.MathUtils.smoothstep(launch,0,.2);
+      const destination=page.current?.querySelector<HTMLElement>('[data-drone-landing]')?.getBoundingClientRect();
+      const landingTarget=destination&&started ? 1-THREE.MathUtils.smoothstep(destination.top,innerHeight*.30,innerHeight*.88) : 0;
+      landing=THREE.MathUtils.lerp(landing,landingTarget,1-Math.exp(-dt*9));
+      if(destination&&landing>.001){
+        const x=destination.left+destination.width*.5;
+        const y=destination.top+destination.height*.52;
+        const projected=new THREE.Vector3(2*x/innerWidth-1,1-2*y/innerHeight,0).unproject(camera);
+        const direction=projected.sub(camera.position);
+        const endpoint=camera.position.clone().addScaledVector(direction,-camera.position.z/direction.z);
+        const settled=THREE.MathUtils.smoothstep(landing,0,1);
+        const approach=endpoint.clone(); approach.y+=Math.sin(settled*Math.PI)*.28;
+        drone.position.lerp(approach,settled);
+        drone.rotation.set(THREE.MathUtils.lerp(drone.rotation.x,-.14,settled),THREE.MathUtils.lerp(drone.rotation.y,0,settled),drone.rotation.z*(1-settled));
+        const worldWidth=2*camera.position.length()*Math.tan(THREE.MathUtils.degToRad(camera.fov/2))*camera.aspect;
+        const finalScale=Math.min(.38,destination.width*.88/innerWidth*worldWidth/3.35);
+        drone.scale.setScalar(THREE.MathUtils.lerp(drone.scale.x,finalScale,settled));
+      }
+      const spin=THREE.MathUtils.smoothstep(launch,0,.2)*(1-THREE.MathUtils.smoothstep(landing,.65,.98));
       for(const rotor of rotors)rotor.rotation.y+=dt*27*spin;
       mixer?.update(dt*spin);
-      el.dataset.flightState=!started?'grounded':launch<1?'takeoff':'original-flight';
+      el.dataset.flightState=landing>.98?'landed':landing>.01?'landing':!started?'grounded':launch<1?'takeoff':'original-flight';
+      if(destination&&landing>.98){el.style.opacity=destination.bottom<0||destination.top>innerHeight?'0':'1';}
       renderer.render(scene,camera);
     };tick();
     return()=>{disposed=true;mixer?.stopAllAction();if(aircraft)mixer?.uncacheRoot(aircraft.children[0]);cancelAnimationFrame(frame);window.removeEventListener('resize',resize);window.removeEventListener('scroll',trigger);scene.traverse(o=>{if(o instanceof THREE.Mesh)o.geometry.dispose();});[shell,dark,lens,orange,...modelMaterials].forEach(m=>m.dispose());environment.dispose();renderer.dispose();renderer.domElement.remove();};
@@ -166,10 +184,6 @@ export function ProductionView({onOpenQuote}:{onOpenQuote:()=>void}) {
   return <div ref={page} className="relative bg-[#070709] text-white overflow-hidden">
     <Drone page={page}/>
     <section className="min-h-screen relative flex flex-col items-center justify-center text-center px-6 pt-28 pb-12 bg-[radial-gradient(ellipse_at_center,#382015_0%,#070709_70%)]">
-      <div aria-hidden="true" className="absolute inset-0 pointer-events-none overflow-hidden">
-        <div className="absolute inset-y-0 left-0 w-[34%] opacity-60" style={{backgroundImage:'linear-gradient(90deg,transparent 35%,#100c0b 100%),linear-gradient(0deg,#070709 0%,transparent 25%,transparent 75%,#070709 100%),url(https://images.unsplash.com/photo-1705107958274-4e1a6136d453?auto=format&fit=crop&w=1000&q=85)',backgroundSize:'cover',backgroundPosition:'center'}}/>
-        <div className="absolute inset-y-0 right-0 w-[34%] opacity-60" style={{backgroundImage:'linear-gradient(270deg,transparent 35%,#100c0b 100%),linear-gradient(0deg,#070709 0%,transparent 25%,transparent 75%,#070709 100%),url(https://images.unsplash.com/photo-1641499303047-5f1c5cd5b305?auto=format&fit=crop&w=1000&q=85)',backgroundSize:'cover',backgroundPosition:'center'}}/>
-      </div>
       <p className="relative text-[#f84900] tracking-[.35em] text-xs font-bold">DESIGNER INSIGHT / PRODUCTION</p>
       <h1 className="relative text-5xl md:text-8xl font-black tracking-tighter mt-5">BEYOND<br/>THE FRAME.</h1>
       <div data-drone-ground className="relative h-56 md:h-72 w-full" aria-hidden="true"><div className="absolute left-1/2 top-[86%] -translate-x-1/2 w-40 md:w-64 h-5 rounded-[100%] bg-black/60 blur-md"/></div>
@@ -185,7 +199,7 @@ export function ProductionView({onOpenQuote}:{onOpenQuote:()=>void}) {
       <div className="grid md:grid-cols-2 gap-8">{albums.filter(a=>filter==='All work'||a.category===filter).map((a,i)=><article key={a.title} className="min-w-0"><div className={'rounded-2xl border border-neutral-800 bg-gradient-to-br from-neutral-800 to-neutral-950 flex items-center justify-center '+(i%3===0?'aspect-[4/3]':'aspect-video')}><span className="text-neutral-500 text-xs uppercase tracking-widest">Portfolio imagery pending</span></div><h3 className="text-2xl font-bold mt-4">{a.title}</h3><p className="text-neutral-400 text-sm">{a.detail}</p></article>)}</div>
     </section>
     <section className="bg-neutral-950 border-y border-neutral-800 px-6 py-24"><div className="max-w-7xl mx-auto"><p className="text-[#f84900] text-xs tracking-widest">03 / CINEMATOGRAPHY</p><h2 className="text-4xl md:text-6xl font-black my-5">Stories in motion.</h2><div className="grid md:grid-cols-3 gap-6">{['Wedding films','Commercial productions','Event highlights'].map(t=><article key={t}><div className="aspect-video bg-neutral-900 border border-neutral-800 rounded-2xl grid place-items-center text-neutral-500 text-sm">Film pending</div><h3 className="font-bold mt-3">{t}</h3></article>)}</div></div></section>
-    <section className="max-w-7xl mx-auto px-6 py-24"><p className="text-[#f84900] text-xs tracking-widest">04 / AERIAL</p><h2 className="text-4xl md:text-6xl font-black my-5">Above the ordinary.</h2><div className="relative aspect-video bg-neutral-950 rounded-2xl overflow-hidden"><video ref={aerialVideo} src="/aerial-footage.mp4" autoPlay loop muted={aerialMuted} playsInline preload="auto" className="w-full h-full object-contain" aria-label="Aerial footage"/><button type="button" onClick={()=>{const video=aerialVideo.current;if(!video)return;video.muted=!video.muted;setAerialMuted(video.muted);if(video.paused)void video.play().catch(()=>{});}} aria-label={aerialMuted?'Unmute aerial footage':'Mute aerial footage'} className="absolute bottom-3 right-3 z-30 grid h-9 w-9 place-items-center rounded-full bg-black/60 text-white hover:bg-black/80 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white">{aerialMuted?<VolumeX size={17}/>:<Volume2 size={17}/>}</button></div></section>
+    <section className="max-w-7xl mx-auto px-6 py-24"><p className="text-[#f84900] text-xs tracking-widest">04 / AERIAL</p><div className="flex items-center gap-3 md:gap-6 my-5"><h2 className="text-4xl md:text-6xl font-black">Above the ordinary.</h2><div data-drone-landing aria-hidden="true" className="relative shrink-0 w-[76px] h-14 md:w-40 md:h-[72px]"/></div><div className="relative aspect-video bg-neutral-950 rounded-2xl overflow-hidden"><video ref={aerialVideo} src="/aerial-footage.mp4" autoPlay loop muted={aerialMuted} playsInline preload="auto" className="w-full h-full object-contain" aria-label="Aerial footage"/><button type="button" onClick={()=>{const video=aerialVideo.current;if(!video)return;video.muted=!video.muted;setAerialMuted(video.muted);if(video.paused)void video.play().catch(()=>{});}} aria-label={aerialMuted?'Unmute aerial footage':'Mute aerial footage'} className="absolute bottom-3 right-3 z-30 grid h-9 w-9 place-items-center rounded-full bg-black/60 text-white hover:bg-black/80 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white">{aerialMuted?<VolumeX size={17}/>:<Volume2 size={17}/>}</button></div></section>
     <section className="text-center px-6 py-28 bg-[radial-gradient(ellipse_at_center,#382015_0%,#070709_75%)]"><h2 className="text-4xl md:text-6xl font-black">Your vision. Our production.</h2><button onClick={onOpenQuote} className="relative z-30 inline-flex items-center gap-2 bg-[#f84900] rounded-full px-7 py-4 font-bold mt-8">Start your production <ArrowUpRight size={18}/></button></section>
   </div>;
 }
